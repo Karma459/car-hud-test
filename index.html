@@ -3379,8 +3379,10 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
   function createControls(scanner2) {
     el("hands-free").checked = false;
     el("shape-test").checked = false;
+    let saved = "";
     try {
       el("worker").value = localStorage.getItem("car-hud-worker") || "";
+      saved = localStorage.getItem("car-hud-access") || "";
     } catch {
     }
     el("setup").addEventListener("click", () => openPanel("live-setup"));
@@ -3398,6 +3400,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         const mode = endpoint(el("worker").value, el("access").value.trim());
         try {
           localStorage.setItem("car-hud-worker", mode.origin);
+          localStorage.setItem("car-hud-access", el("access").value.trim());
         } catch {
         }
         select(mode, "Live ID", "Tap one car to send a single crop.");
@@ -3419,6 +3422,10 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     el("live-setup").addEventListener("toggle", () => {
       if (el("live-setup").open) scanner2.disarm();
     });
+    if (saved && el("worker").value) {
+      el("access").value = saved;
+      el("enable-vision").click();
+    }
   }
 
   // src/app/vin.mjs
