@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1014">
 <meta name="referrer" content="no-referrer">
-<title>Car HUD · 0.16.0-lab.1</title>
+<title>Car HUD · 0.17.0-lab.1</title>
 <style>
 * {box-sizing: border-box}
 :root {
@@ -269,12 +269,88 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
 #garage-detail dd {margin:0; text-align:right}
 #garage-detail .fine {color:#a8b8c5; font-size:12px; margin:8px 0 0}
 #build-tag {font:600 10px ui-monospace,monospace; color:#7fe7ff; border:1px solid #7fe7ff66; border-radius:4px; padding:1px 4px; margin-left:6px; vertical-align:middle}
+
+/* v0.17 signal lost: the tag stays, dimmed, while the same car is re-acquired. */
+#hud[data-searching] #tag {opacity:.6; filter:saturate(.35)}
+#hud[data-searching] #tag::before {content:"SIGNAL LOST · RE-ACQUIRING"; position:absolute; left:8px; top:-17px;
+  font:700 9px/14px ui-monospace,monospace; letter-spacing:.08em; color:#ffb020; background:#000c; padding:0 5px; border-radius:3px;
+  animation:blink .8s steps(2) infinite}
+#hud[data-searching] #lockbox {opacity:.5; animation:blink 1s steps(2) infinite}
+#hud[data-searching] #leader, #hud[data-searching] #anchor {opacity:.3}
+@keyframes blink {50% {opacity:.25}}
+
+/* v0.17 VIN report */
+#vin-report h3 {margin:14px 0 4px; font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--accent)}
+#vin-report dl {margin:0; display:grid; gap:2px}
+#vin-report dl div {display:flex; justify-content:space-between; gap:12px; font-size:14px; border-bottom:1px solid #ffffff10; padding:3px 0}
+#vin-report dt {color:var(--dim)}
+#vin-report dd {margin:0; text-align:right}
+#vin-report .recalls {padding-left:18px; font-size:13px}
+#vin-report .recalls li {margin:6px 0}
+#vin-report .recalls small {color:var(--dim)}
+
+/* v0.17 VIN HUD: a scan box over the middle strip, Watch Dogs style. */
+#vin-hud {position:absolute; left:8%; right:8%; top:30%; height:40%; pointer-events:none;
+  border:1.5px dashed #7fe7ff88; border-radius:6px; overflow:hidden}
+#vin-hud::after {content:""; position:absolute; left:0; right:0; height:2px; top:0; background:linear-gradient(90deg,transparent,#7fe7ff,transparent);
+  box-shadow:0 0 12px #00d0ff; animation:sweep 1.4s linear infinite}
+#vin-hud[data-state="hint"] {border-color:#ffffff44} #vin-hud[data-state="hint"]::after {opacity:.3}
+#vin-hud[data-state="hold"], #vin-hud[data-state="read"] {border:2px solid #7fe7ff; box-shadow:inset 0 0 30px #00d0ff22}
+#vin-hud[data-state="found"] {border:2px solid #4dff9a} #vin-hud[data-state="found"]::after {display:none}
+#vin-hud[data-state="wait"] {border-color:#ffb020aa} #vin-hud[data-state="wait"]::after {display:none}
+#vin-hud-label {position:absolute; left:6px; top:6px; font:700 10px/16px ui-monospace,monospace; letter-spacing:.08em;
+  color:#071016; background:#7fe7ff; padding:0 6px; border-radius:3px}
+#vin-hud[data-state="wait"] #vin-hud-label {background:#ffb020}
+#vin-hud[data-state="found"] #vin-hud-label {background:#4dff9a}
+@keyframes sweep {from {top:0} to {top:100%}}
+
+/* v0.17 rarity tiers */
+#tag-tier, .garage-card .tier {display:inline-block; font:700 9px/14px ui-monospace,monospace; letter-spacing:.1em;
+  padding:0 5px; border-radius:3px; color:#071016; background:#9aa6b2; font-style:normal}
+[data-tier="Uncommon"] {background:#4dff9a !important}
+[data-tier="Rare"] {background:#4da3ff !important}
+[data-tier="Epic"] {background:#c77dff !important; box-shadow:0 0 8px #c77dff99}
+[data-tier="Legendary"] {background:#ffb020 !important; box-shadow:0 0 10px #ffb020cc; animation:shine 2s ease-in-out infinite}
+@keyframes shine {50% {filter:brightness(1.35)}}
+#tag-tier {margin-bottom:3px; width:max-content; align-self:flex-start}
+
+/* v0.17 spec bars */
+.spec-bars {display:grid; gap:6px; margin:8px 0}
+.spec-bar {display:grid; grid-template-columns:44px 1fr auto; align-items:center; gap:8px; font-size:12px}
+.spec-bar span {color:var(--dim); font:600 10px ui-monospace,monospace; letter-spacing:.06em; text-transform:uppercase}
+.spec-bar i {position:relative; height:7px; border-radius:4px; background:#ffffff14; overflow:visible}
+.spec-bar i::before {content:""; position:absolute; inset:0; width:calc(var(--fill) * 100%); border-radius:4px;
+  background:linear-gradient(90deg,#00d0ff,#7fe7ff); box-shadow:0 0 8px #00d0ff88; animation:grow .7s ease-out}
+.spec-bar i b {position:absolute; top:-3px; width:2px; height:13px; background:#ffb020; box-shadow:0 0 6px #ffb020}
+.spec-bar strong {font:700 12px ui-monospace,monospace}
+.spec-bar small {grid-column:2 / 4; color:#ffb020; font-size:11px; margin-top:-3px}
+@keyframes grow {from {width:0}}
+#live-bars {margin-top:6px}
+
+/* v0.17 scan animation on the lock box while identifying */
+#hud[data-scan="scanning"] #lockbox {overflow:hidden}
+#hud[data-scan="scanning"] #lockbox::after {content:""; position:absolute; left:0; right:0; height:3px; top:0;
+  background:linear-gradient(90deg,transparent,#7fe7ff,transparent); box-shadow:0 0 14px #00d0ff; animation:sweep 1.1s linear infinite}
+#hud[data-scan="scanning"] #tag-name {letter-spacing:.04em}
+
+/* v0.17 garage header, collection log and compare */
+.garage-head {display:flex; align-items:center; gap:10px}
+.garage-head h2 {margin-right:auto}
+#garage-stats {font:600 11px ui-monospace,monospace; color:var(--accent)}
+#garage-compare[aria-pressed="true"] {background:var(--accent); color:#071016}
+.garage-card[aria-pressed="true"] {outline:2px solid var(--accent); box-shadow:0 0 14px #00d0ff66}
+.garage-card .tier {margin:2px 0}
+#garage-compare-view table {width:100%; border-collapse:collapse; font-size:13px; margin-top:8px}
+#garage-compare-view th {text-align:left; color:var(--dim); font-weight:600; padding:4px 6px 4px 0; white-space:nowrap}
+#garage-compare-view td {padding:4px 6px; border-bottom:1px solid #ffffff10; width:42%}
+#garage-compare-view td.win {color:#4dff9a; font-weight:700}
+.compare-bars {display:grid; grid-template-columns:1fr 1fr; gap:12px}
 </style>
 </head>
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.16.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.17.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -289,11 +365,13 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       <div id="aim-reticle" hidden aria-hidden="true"><span></span></div>
       <div id="checking-guide" hidden aria-hidden="true"></div>
       <div id="outlines" aria-hidden="true"></div>
+      <div id="vin-hud" hidden aria-hidden="true"><span id="vin-hud-label"></span></div>
       <div id="choices" hidden aria-hidden="true"></div>
       <div id="hud" hidden>
         <div id="lockbox" aria-hidden="true"></div>
         <div id="anchor"></div><div id="leader"></div>
         <button id="tag" type="button" aria-haspopup="dialog" aria-controls="vehicle" aria-expanded="false">
+          <span id="tag-tier" hidden></span>
           <strong id="tag-name"></strong>
           <span id="tag-data"></span>
           <span id="tag-worth" hidden></span>
@@ -309,6 +387,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       <p id="status" role="status">Start the camera to track a car locally.</p>
       <div class="result"><button id="quick-id" type="button" aria-haspopup="dialog" aria-controls="vehicle" aria-expanded="false" disabled>No active tag</button><span id="quick-year">Year unconfirmed</span></div>
       <div class="result"><span id="quick-worth">No asking range yet</span><button id="compare" type="button">Compare ads</button></div>
+      <div id="live-bars" hidden></div>
       <p id="scans-left" aria-live="polite"></p>
     </section>
     <div class="actions">
@@ -318,8 +397,10 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     </div>
     <button id="one-scan" type="button" hidden>Arm one hands-free scan</button>
     <section id="garage" hidden aria-label="Scanned cars">
-      <h2>Scanned cars</h2>
+      <div class="garage-head"><h2>Scanned cars</h2><span id="garage-stats"></span><button id="garage-compare" type="button">Compare</button></div>
+      <p id="compare-hint" hidden>Tap two cars to compare them.</p>
       <div id="garage-list"></div>
+      <div id="garage-compare-view" hidden></div>
       <div id="garage-detail" hidden></div>
     </section>
   </div>
@@ -390,14 +471,15 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     </form>
   </details>
   <details id="vin-panel">
-    <summary>Verify a VIN · optional</summary>
+    <summary>VIN report · auto-read or type it</summary>
     <form id="vin-form">
       <label for="vin">17-character VIN</label>
       <input id="vin" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false">
-      <p>Only the VIN you submit goes to NHTSA. Confirm it belongs to the parked car before applying the result.</p>
+      <p>Point the camera at the VIN plate (bottom of the windshield, driver side) or the door-jamb sticker and hold steady: it reads automatically. Only the VIN goes to NHTSA, the free US government database.</p>
       <div class="actions"><button id="decode" type="submit">Decode VIN</button><button id="vin-clear" type="button">Clear VIN</button></div>
       <p id="lookup-status" role="status"></p>
       <ul id="facts"></ul>
+      <div id="vin-report" hidden aria-live="polite"></div>
       <button id="vin-use" type="button" hidden>Use on the next tap</button>
     </form>
   </details>
@@ -430,7 +512,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.16.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.17.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -691,7 +773,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.16.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.17.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -844,29 +926,29 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     return w > 0 && h > 0 ? { x, y, w, h } : null;
   };
   function maskParts(rect, box, other) {
-    const n = clip(rect, other);
-    if (!n) return [];
+    const n2 = clip(rect, other);
+    if (!n2) return [];
     const bands = [
-      { x: n.x, y: n.y, w: box.x - n.x, h: n.h },
-      { x: box.x + box.w, y: n.y, w: n.x + n.w - box.x - box.w, h: n.h },
-      { x: Math.max(n.x, box.x), y: n.y, w: Math.min(n.x + n.w, box.x + box.w) - Math.max(n.x, box.x), h: box.y - n.y },
-      { x: Math.max(n.x, box.x), y: box.y + box.h, w: Math.min(n.x + n.w, box.x + box.w) - Math.max(n.x, box.x), h: n.y + n.h - box.y - box.h }
+      { x: n2.x, y: n2.y, w: box.x - n2.x, h: n2.h },
+      { x: box.x + box.w, y: n2.y, w: n2.x + n2.w - box.x - box.w, h: n2.h },
+      { x: Math.max(n2.x, box.x), y: n2.y, w: Math.min(n2.x + n2.w, box.x + box.w) - Math.max(n2.x, box.x), h: box.y - n2.y },
+      { x: Math.max(n2.x, box.x), y: box.y + box.h, w: Math.min(n2.x + n2.w, box.x + box.w) - Math.max(n2.x, box.x), h: n2.y + n2.h - box.y - box.h }
     ];
-    return bands.map((b) => clip(b, n)).filter(Boolean);
+    return bands.map((b) => clip(b, n2)).filter(Boolean);
   }
   function inspectBox(boxes, box, auto = false, minor = MINOR_SHARE, explicit = false) {
     if (!box || box.kind === "person") return { reason: "empty" };
     if (box.w < (auto ? 32 : 21) || box.h < (auto ? 26 : 16)) return { reason: "small" };
     if (box.score < (auto ? 0.52 : 0.38)) return { reason: "weak" };
     const rect = scanRect(box, boxes), masks = [];
-    for (const n of boxes) {
-      if (n === box) continue;
-      const visible = intersection(rect, n);
-      if (n.kind === "person" && visible > 0) return { reason: "person" };
-      if (!(visible > 0.12 * Math.min(area(n), area(box)) && visible > minor * area(box))) continue;
-      const covered = intersection(box, n) / area(box);
-      if (auto || !explicit && covered > COVER_LIMIT || explicit && (covered > PICK_COVER || overlap(box, n) > TWIN_IOU)) return { reason: "ambiguous" };
-      masks.push(...maskParts(rect, box, n));
+    for (const n2 of boxes) {
+      if (n2 === box) continue;
+      const visible = intersection(rect, n2);
+      if (n2.kind === "person" && visible > 0) return { reason: "person" };
+      if (!(visible > 0.12 * Math.min(area(n2), area(box)) && visible > minor * area(box))) continue;
+      const covered = intersection(box, n2) / area(box);
+      if (auto || !explicit && covered > COVER_LIMIT || explicit && (covered > PICK_COVER || overlap(box, n2) > TWIN_IOU)) return { reason: "ambiguous" };
+      masks.push(...maskParts(rect, box, n2));
     }
     return { box, rect, masks };
   }
@@ -916,8 +998,8 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
   // src/shared/identity.mjs
   var MAX_IMAGE = 27e4;
   var VALID_ZIP = /^\d{5}$/;
-  var ID_LIMIT = 20;
-  var AUTO_LIMIT = 6;
+  var ID_LIMIT = 40;
+  var AUTO_LIMIT = 12;
   var unknown = /^(?:(?:unknown|undefined|unidentified|uncertain|unreadable|generic|other|no match)(?:\s+.*)?|null|none|n\/?a|not .+|car|truck|vehicle|sedan|suv|pickup|van|bus|coupe|hatchback|[?]+)[.!]?$/i;
   var privateInfo = /\b(?:person|name|owner|driver|phone|plate|licen[cs]e|vin|registration|address|email|password|access code|serial|contact)\b|\b[A-HJ-NPR-Z0-9]{17}\b|\d{6,}/i;
   function vehicleName(input, limit = 60) {
@@ -1014,12 +1096,12 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     return source;
   }
   function brighten(data) {
-    let sum = 0, n = 0;
+    let sum = 0, n2 = 0;
     for (let i = 0; i < data.length; i += 64) {
       sum += data[i] + 2 * data[i + 1] + data[i + 2];
-      n += 4;
+      n2 += 4;
     }
-    const mean = sum / n;
+    const mean = sum / n2;
     if (mean >= 85) return false;
     const g = Math.max(0.45, Math.log(110 / 255) / Math.log(Math.max(8, mean) / 255));
     const lut = new Uint8ClampedArray(256);
@@ -1426,9 +1508,14 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     }
     const trim = detailText(observation.trim, 32);
     const value = ballpark([observation.value_low, observation.value_high]);
+    const certainty = ["high", "medium", "low"].includes(observation.certainty) ? observation.certainty : prior?.certainty || null;
+    const best = Number.isInteger(observation.best_year) && record.years && observation.best_year >= record.years.year_from && observation.best_year <= record.years.year_to ? observation.best_year : prior?.best_year ?? null;
     return {
       ...record,
       trim: trim || prior?.trim || null,
+      certainty,
+      best_year: best,
+      generation: detailText(observation.generation, 40) || prior?.generation || null,
       details: Object.keys(details).length ? details : prior?.details || {},
       value: value || prior?.value || null,
       observations: [...prior?.observations || [], { clues, shape }],
@@ -1504,9 +1591,9 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
   ];
   function guideFor(car) {
     if (!car) return null;
-    const guide = comparisons.find((g) => g.names.some((n) => key(n) === key(fullName(car))));
+    const guide = comparisons.find((g) => g.names.some((n2) => key(n2) === key(fullName(car))));
     if (!guide) return null;
-    const index = guide.names.findIndex((n) => key(n) === key(fullName(car)));
+    const index = guide.names.findIndex((n2) => key(n2) === key(fullName(car)));
     const order = (pair) => [pair[index], pair[1 - index]];
     return { ...guide, names: order(guide.names), title: order(guide.title), features: guide.features.map(order) };
   }
@@ -1541,7 +1628,8 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
   }
   function modelYear(car) {
     if (!car?.years) return "Year unconfirmed";
-    return yearText(car.years) + (car.source === "vin" ? " · entered VIN" : "?");
+    if (car.source === "vin") return yearText(car.years) + " · entered VIN";
+    return yearText(car.years) + "?" + (car.best_year && car.years.year_from !== car.years.year_to ? " · likely " + car.best_year : "");
   }
 
   // src/shared/price.mjs
@@ -1612,7 +1700,103 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     };
   }
 
+  // src/app/stats.mjs
+  var EXOTIC = /^(ferrari|lamborghini|mclaren|bugatti|pagani|koenigsegg|rolls[- ]royce|bentley|aston martin|maybach|rimac|lotus|spyker|w motors)$/i;
+  var SPORT = /^(porsche|maserati|alfa romeo|polestar|lucid|rivian)$/i;
+  var LUXURY = /^(bmw|mercedes[- ]benz|mercedes|audi|lexus|cadillac|lincoln|genesis|volvo|land rover|range rover|jaguar|tesla|infiniti|acura)$/i;
+  var NICHE = /^(mini|fiat|mitsubishi|subaru|mazda|scion|saab|suzuki|smart|pontiac|saturn|mercury|oldsmobile|plymouth|hummer|isuzu)$/i;
+  var HOT = /\b(amg|m\d|m sport|rs ?\d|r8|type r|type-r|gt\d?|gt-r|nismo|srt|hellcat|trackhawk|shelby|raptor|trd pro|z06|zr1|z28|ss|sti|wrx|v-series|blackwing|track|competition|f type|cobra|mach 1|boss|scat pack|demon|redeye|rs|n line|gti|golf r)\b/i;
+  var TIERS = ["Common", "Uncommon", "Rare", "Epic", "Legendary"];
+  function rarity(car) {
+    if (!car?.make) return null;
+    const value = car.value?.value_high ?? 0;
+    const year = car.years?.year_to ?? 2020;
+    const name = [car.model, car.trim].filter(Boolean).join(" ");
+    let tier = 0;
+    if (NICHE.test(car.make) || value >= 25e3) tier = 1;
+    if (LUXURY.test(car.make) || value >= 45e3) tier = 2;
+    if (SPORT.test(car.make) || HOT.test(name) || value >= 8e4 || year < 1990) tier = Math.max(tier, 3);
+    if (EXOTIC.test(car.make) || value >= 18e4 || year < 1970) tier = 4;
+    return TIERS[tier];
+  }
+  function middle(text2, lo = 0, hi = Infinity) {
+    const nums = String(text2 ?? "").replace(/,/g, "").match(/\d+(?:\.\d+)?/g)?.map(Number).filter((n2) => n2 >= lo && n2 <= hi);
+    return nums?.length ? nums.slice(0, 2).reduce((a, b) => a + b) / Math.min(2, nums.length) : null;
+  }
+  function specBars(car) {
+    const hp = middle(car?.details?.power, 40, 2e3);
+    const accel = middle(car?.details?.accel, 1.5, 30);
+    const age = car?.years ? Math.max(0, (/* @__PURE__ */ new Date()).getFullYear() - (car.best_year ?? Math.round((car.years.year_from + car.years.year_to) / 2))) : null;
+    const today = hp && age != null ? Math.round(hp * (1 - Math.min(0.15, age * 0.01))) : null;
+    const bars = [];
+    if (hp) bars.push({
+      label: "Power",
+      value: Math.round(hp) + " hp?",
+      fill: Math.min(1, hp / 700),
+      mark: today && today < hp ? today / 700 : null,
+      note: today && today < hp ? "≈" + today + " hp today (age est.)" : null
+    });
+    if (accel) bars.push({ label: "0–60", value: accel.toFixed(1) + " s?", fill: Math.max(0, Math.min(1, (12 - accel) / 9.5)) });
+    if (car?.value) {
+      const mid = (car.value.value_low + car.value.value_high) / 2;
+      bars.push({
+        label: "Worth",
+        value: "$" + (mid >= 1e6 ? (mid / 1e6).toFixed(1) + "M" : Math.round(mid / 1e3) + "k") + "?",
+        fill: Math.max(0, Math.min(1, Math.log10(mid / 2e3) / Math.log10(500)))
+      });
+    }
+    return bars;
+  }
+  function barsNode(car) {
+    const wrap = document.createElement("div");
+    wrap.className = "spec-bars";
+    for (const b of specBars(car)) {
+      const row = document.createElement("div");
+      row.className = "spec-bar";
+      const label = document.createElement("span");
+      label.textContent = b.label;
+      const track = document.createElement("i");
+      track.style.setProperty("--fill", b.fill.toFixed(3));
+      if (b.mark != null) {
+        const m = document.createElement("b");
+        m.style.left = (b.mark * 100).toFixed(1) + "%";
+        track.append(m);
+      }
+      const value = document.createElement("strong");
+      value.textContent = b.value;
+      row.append(label, track, value);
+      if (b.note) {
+        const n2 = document.createElement("small");
+        n2.textContent = b.note;
+        row.append(n2);
+      }
+      wrap.append(row);
+    }
+    return wrap;
+  }
+
   // src/app/presentation.mjs
+  var GLYPHS = "▓▒░#%&@$*+=<>/\\|01";
+  var decrypting = 0;
+  function decrypt(id, label) {
+    const job = ++decrypting, target = el(id);
+    if (!label || matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      markedName(id, label);
+      return;
+    }
+    const start = performance.now(), ms = 420;
+    const step = (t) => {
+      if (job !== decrypting) return;
+      const done = Math.min(1, (t - start) / ms), keep = Math.floor(label.length * done);
+      if (done >= 1) {
+        markedName(id, label);
+        return;
+      }
+      target.textContent = label.slice(0, keep) + [...label.slice(keep)].map((c) => c === " " ? " " : GLYPHS[Math.random() * GLYPHS.length | 0]).join("");
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
   var el = (id) => document.getElementById(id);
   var text = (id, value) => {
     el(id).textContent = value;
@@ -1688,13 +1872,28 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     el("quick-id").disabled = false;
     text("quick-id", label);
     text("quick-year", year);
-    markedName("tag-name", label);
+    const before = el("hud").dataset.scan;
+    el("hud").dataset.scan = car ? "done" : stage2 === "Identifying…" ? "scanning" : "";
+    if (car && before === "scanning") decrypt("tag-name", label);
+    else {
+      decrypting++;
+      markedName("tag-name", label);
+    }
+    const tier = car?.source === "camera" ? rarity(car) : null;
+    el("tag-tier").hidden = !tier;
+    if (tier) {
+      el("tag-tier").textContent = tier.toUpperCase();
+      el("tag-tier").dataset.tier = tier;
+    }
+    const bars = car ? barsNode(car) : null;
+    el("live-bars").replaceChildren(...bars ? [bars] : []);
+    el("live-bars").hidden = !bars?.childElementCount;
     text("tag-data", data);
     text("tag-guess", car?.value ? "Worth ≈ " + short(car.value.value_low) + "–" + short(car.value.value_high) + " ?" : "Worth · unknown");
     el("release").hidden = false;
     el("second").disabled = !(car?.source === "camera" && car.views === 1);
   }
-  var short = (n) => "$" + (n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : n);
+  var short = (n2) => "$" + (n2 >= 1e6 ? (n2 / 1e6).toFixed(1).replace(/\.0$/, "") + "M" : n2 >= 1e3 ? Math.round(n2 / 1e3) + "k" : n2);
   function displayRange(range) {
     const summary = range ? "Rough ask " + usd(range.low) + "–" + usd(range.high) : "No asking range yet";
     text("quick-worth", summary);
@@ -1706,11 +1905,17 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     el("hud").hidden = true;
     el("release").hidden = true;
     el("second").disabled = true;
+    text("second", "Second view");
     el("last-scan").open = false;
     el("quick-id").disabled = true;
     text("quick-id", "No active tag");
     text("quick-year", "Year unconfirmed");
     text("tag-name", "");
+    decrypting++;
+    el("tag-tier").hidden = true;
+    el("live-bars").hidden = true;
+    el("live-bars").replaceChildren();
+    delete el("hud").dataset.scan;
     delete el("tag").dataset.kind;
     text("tag-data", "");
     displayRange(null);
@@ -1912,7 +2117,8 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     unmatched: "Bring one car back into view and tap again.",
     stale: "The local check was slow. Hold steady and tap again.",
     weak: "Try a clearer angle and tap again.",
-    small: "Fill more of the frame and tap again."
+    small: "Fill more of the frame and tap again.",
+    pan: "The view moved away for too long. Tap the car again."
   };
   function lossMessage(reason) {
     const hint = Object.hasOwn(guidance, reason) ? guidance[reason] : "Tap again.";
@@ -1928,11 +2134,11 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
   var count = COLS * ROWS;
   function scene(frame) {
     const samples = new Float32Array(80);
-    let n = 0;
+    let n2 = 0;
     for (let y = 10; y < H; y += 20) {
       for (let x = 10; x < W; x += 20) {
         const k = (y * W + x) * 4;
-        samples[n++] = (frame[k] + 2 * frame[k + 1] + frame[k + 2]) / 4;
+        samples[n2++] = (frame[k] + 2 * frame[k + 1] + frame[k + 2]) / 4;
       }
     }
     return samples;
@@ -1959,12 +2165,12 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         g += frame[offset + 1];
         b += frame[offset + 2];
       }
-      const n = row * COLS + col;
-      const value = luma2[n] = (r + 2 * g + b) / 36;
+      const n2 = row * COLS + col;
+      const value = luma2[n2] = (r + 2 * g + b) / 36;
       mean += value;
       square += value * value;
-      chroma[2 * n] = (r - g) / 9;
-      chroma[2 * n + 1] = (b - g) / 9;
+      chroma[2 * n2] = (r - g) / 9;
+      chroma[2 * n2 + 1] = (b - g) / 9;
     }
     mean /= count;
     return { luma: luma2, chroma, mean, contrast: Math.sqrt(Math.max(0, square / count - mean * mean)) };
@@ -1987,7 +2193,58 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     if (!chosen?.box) return { reason: chosen?.reason || "empty" };
     const look = signature(frame, chosen.box);
     if (!(look.contrast >= 6)) return { reason: "flat" };
-    return { ...chosen, at, look, scene: scene(frame) };
+    return { ...chosen, at, look, print: carPrint(frame, chosen.box), scene: scene(frame) };
+  }
+  var PX = 12;
+  var PY = 10;
+  function carPrint(frame, box) {
+    const hue = new Float32Array(8), pattern = new Float32Array(PX * PY);
+    let grey = 0, total = 0, mean = 0;
+    for (let j = 0; j < PY; j++) for (let i = 0; i < PX; i++) {
+      let r = 0, g = 0, b = 0;
+      for (let v = 0; v < 2; v++) for (let u = 0; u < 2; u++) {
+        const x = clamp(Math.floor(box.x + box.w * (0.05 + 0.9 * (i + (u + 0.5) / 2) / PX)), 0, W - 1);
+        const y = clamp(Math.floor(box.y + box.h * (0.08 + 0.84 * (j + (v + 0.5) / 2) / PY)), 0, H - 1);
+        const k = 4 * (y * W + x);
+        r += frame[k];
+        g += frame[k + 1];
+        b += frame[k + 2];
+      }
+      r /= 4;
+      g /= 4;
+      b /= 4;
+      const max = Math.max(r, g, b), min = Math.min(r, g, b), sat = max - min;
+      pattern[j * PX + i] = (r + 2 * g + b) / 4;
+      mean += pattern[j * PX + i];
+      total += 1;
+      if (sat < 22) {
+        grey++;
+        continue;
+      }
+      let h = max === r ? (g - b) / sat : max === g ? 2 + (b - r) / sat : 4 + (r - g) / sat;
+      h = (h % 6 + 6) % 6;
+      hue[Math.min(7, Math.floor(h / 6 * 8))] += sat / 255;
+    }
+    mean /= pattern.length;
+    let spread = 0;
+    for (const v of pattern) spread += (v - mean) ** 2;
+    spread = Math.sqrt(spread / pattern.length) || 1;
+    for (let n2 = 0; n2 < pattern.length; n2++) pattern[n2] = (pattern[n2] - mean) / spread;
+    const colored = hue.reduce((a, v) => a + v, 0) || 1;
+    for (let n2 = 0; n2 < 8; n2++) hue[n2] /= colored;
+    return { ratio: box.w / box.h, hue, grey: grey / total, colorful: 1 - grey / total, pattern };
+  }
+  function printParts(a, b) {
+    if (!a || !b) return { shape: Infinity, color: Infinity };
+    const shape = Math.abs(Math.log(a.ratio / b.ratio)) / 0.18;
+    let hue = 0;
+    for (let n2 = 0; n2 < 8; n2++) hue += Math.abs(a.hue[n2] - b.hue[n2]);
+    const color = Math.min(a.colorful, b.colorful) * hue / 0.9 + Math.abs(a.grey - b.grey) / 0.35;
+    return { shape, color };
+  }
+  function samePrint(a, b, strict = false) {
+    const d = printParts(a, b);
+    return d.shape <= (strict ? 0.7 : 0.9) && d.color <= (strict ? 0.5 : 0.6);
   }
   function lockOn(obs) {
     if (!obs?.look) throw Error("Need one confirmed observation");
@@ -2323,6 +2580,63 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     } };
   }
 
+  // src/app/textness.mjs
+  var TEXT_W = 480;
+  var TEXT_H = 200;
+  function textness(data, w = TEXT_W, h = TEXT_H) {
+    const rows2 = new Float32Array(h);
+    const gray = new Float32Array(w);
+    for (let y = 0; y < h; y++) {
+      let lo = 255, hi = 0;
+      for (let x = 0; x < w; x++) {
+        const k = 4 * (y * w + x);
+        const v = (data[k] + 2 * data[k + 1] + data[k + 2]) / 4;
+        gray[x] = v;
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      }
+      const step = Math.max(14, 0.22 * (hi - lo));
+      let flips = 0, last = 0, run = 0, shortRuns = 0;
+      for (let x = 2; x < w; x++) {
+        const d = gray[x] - gray[x - 2];
+        const sign = d > step ? 1 : d < -step ? -1 : 0;
+        run++;
+        if (sign && sign !== last) {
+          flips++;
+          if (run < 22) shortRuns++;
+          run = 0;
+          last = sign;
+        }
+      }
+      rows2[y] = shortRuns;
+    }
+    let best = 0, bestAt = 0;
+    for (const band of [10, 18, 28, 40]) {
+      for (let y = 0; y + band <= h; y += 2) {
+        let busy = 0;
+        for (let j = 0; j < band; j++) if (rows2[y + j] >= 18) busy++;
+        const score = busy / band * Math.min(1, band / 12);
+        if (score > best) {
+          best = score;
+          bestAt = y;
+        }
+      }
+    }
+    let mean = 0;
+    for (const r of rows2) mean += r;
+    return { score: best, at: bestAt / h, busy: mean / h };
+  }
+  var strip = null;
+  function textInView(video) {
+    if (!video?.videoWidth) return null;
+    strip ??= Object.assign(document.createElement("canvas"), { width: TEXT_W, height: TEXT_H });
+    const ctx = strip.getContext("2d", { willReadFrequently: true });
+    const vw = video.videoWidth, vh = video.videoHeight;
+    const sx = vw * 0.08, sw = vw * 0.84, sy = vh * 0.3, sh = vh * 0.4;
+    ctx.drawImage(video, sx, sy, sw, sh, 0, 0, TEXT_W, TEXT_H);
+    return textness(ctx.getImageData(0, 0, TEXT_W, TEXT_H).data);
+  }
+
   // src/app/picker.mjs
   var HOLD_MS = 340;
   var SLOP_PX = 12;
@@ -2405,15 +2719,15 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     function drawStack() {
       chips.replaceChildren();
       const { stack } = hold;
-      const up2 = press.py > CHIP_R + 30, n = stack.length;
+      const up2 = press.py > CHIP_R + 30, n2 = stack.length;
       stack.forEach((b, i) => {
         const box = document.createElement("div");
         box.className = "pick" + (i === hold.pick ? " on" : "");
         Object.assign(box.style, pct(b));
         box.dataset.n = i + 1;
         chips.append(box);
-        if (n < 2) return;
-        const a = (up2 ? -1 : 1) * (Math.PI / 2) + (i - (n - 1) / 2) * Math.min(0.95, 2.2 / n);
+        if (n2 < 2) return;
+        const a = (up2 ? -1 : 1) * (Math.PI / 2) + (i - (n2 - 1) / 2) * Math.min(0.95, 2.2 / n2);
         const chip = document.createElement("span");
         chip.className = "chip" + (i === hold.pick ? " on" : "");
         chip.textContent = i + 1;
@@ -2577,7 +2891,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     if (!sample) return false;
     for (const start of [0, 8]) {
       let a = 0, b = 0, aa = 0, bb = 0, ab = 0;
-      const n = 7 * ROWS2;
+      const n2 = 7 * ROWS2;
       for (let j = 0; j < ROWS2; j++) for (let i = start; i < start + 7; i++) {
         const k = j * COLS2 + i, x = template[k], y = sample[k];
         a += x;
@@ -2586,8 +2900,8 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         bb += y * y;
         ab += x * y;
       }
-      const u = aa - a * a / n, v = bb - b * b / n;
-      if (u < 0.06 || v < 0.06 || (ab - a * b / n) / Math.sqrt(u * v) < 0.85) return false;
+      const u = aa - a * a / n2, v = bb - b * b / n2;
+      if (u < 0.06 || v < 0.06 || (ab - a * b / n2) / Math.sqrt(u * v) < 0.85) return false;
     }
     return true;
   }
@@ -2827,9 +3141,9 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       onValue(range ? { query: q, range, entered } : null);
       redraw();
     };
-    for (const n of rows) {
+    for (const n2 of rows) {
       const row = document.createElement("fieldset");
-      row.innerHTML = "<legend>Ad " + n + '</legend><label>Asking price ($)<input id="comp-price-' + n + '" type="number" min="500" max="10000000" step="1" required></label><label>Direct ad link<input id="comp-url-' + n + '" type="url" autocomplete="off" required></label><label>Price checked on<input id="comp-date-' + n + '" type="date" required></label>';
+      row.innerHTML = "<legend>Ad " + n2 + '</legend><label>Asking price ($)<input id="comp-price-' + n2 + '" type="number" min="500" max="10000000" step="1" required></label><label>Direct ad link<input id="comp-url-' + n2 + '" type="url" autocomplete="off" required></label><label>Price checked on<input id="comp-date-' + n2 + '" type="date" required></label>';
       el("ads").append(row);
     }
     function abort() {
@@ -2838,7 +3152,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       el("worth-auto").disabled = false;
     }
     function clearRows() {
-      for (const n of rows) for (const field of ["price", "url", "date"]) el("comp-" + field + "-" + n).value = "";
+      for (const n2 of rows) for (const field of ["price", "url", "date"]) el("comp-" + field + "-" + n2).value = "";
       el("ads-confirm").checked = false;
       el("worth-links").replaceChildren();
     }
@@ -2947,10 +3261,10 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       const q = checkedQuery();
       if (!q || !el("ads-confirm").checked) return;
       try {
-        record(q, manualSample(rows.map((n) => ({
-          price: Number(el("comp-price-" + n).value),
-          link: el("comp-url-" + n).value.trim(),
-          date: el("comp-date-" + n).value
+        record(q, manualSample(rows.map((n2) => ({
+          price: Number(el("comp-price-" + n2).value),
+          link: el("comp-url-" + n2).value.trim(),
+          date: el("comp-date-" + n2).value
         }))));
       } catch (err) {
         state(err.message);
@@ -3009,6 +3323,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
   // src/app/garage.mjs
   var KEEP_MS = 15 * 60 * 1e3;
   var MAX = 24;
+  var RECENT_MS = 90 * 1e3;
   var DETAILS2 = [
     ["trim", "Trim"],
     ["body", "Body"],
@@ -3018,47 +3333,83 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     ["transmission", "Transmission"],
     ["accel", "0–60 mph"]
   ];
-  var short2 = (n) => "$" + (n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : n);
+  var short2 = (n2) => "$" + (n2 >= 1e6 ? (n2 / 1e6).toFixed(1).replace(/\.0$/, "") + "M" : n2 >= 1e3 ? Math.round(n2 / 1e3) + "k" : n2);
   function node2(type, label, cls) {
-    const n = document.createElement(type);
-    if (label != null) n.textContent = label;
-    if (cls) n.className = cls;
-    return n;
+    const n2 = document.createElement(type);
+    if (label != null) n2.textContent = label;
+    if (cls) n2.className = cls;
+    return n2;
   }
   function worthText(car) {
     return car?.value ? short2(car.value.value_low) + "–" + short2(car.value.value_high) + " ?" : "Worth unknown";
+  }
+  function merge(a, b) {
+    const span = (c) => c?.years ? c.years.year_to - c.years.year_from : 99;
+    const best = span(b) <= span(a) ? b : a, other = best === a ? b : a;
+    return {
+      ...other,
+      ...best,
+      details: { ...other.details || {}, ...best.details || {} },
+      trim: best.trim || other.trim,
+      value: best.value || other.value,
+      views: Math.max(a.views || 1, b.views || 1, 2)
+    };
   }
   function createGarage({ onResolved } = {}) {
     const cars = [];
     const drop = (e) => {
       if (e?.thumb) URL.revokeObjectURL(e.thumb);
     };
-    let serial = 0, openId = null;
+    let serial = 0, openId = null, comparing = false, picks = [];
+    el("garage-compare").addEventListener("click", () => {
+      comparing = !comparing;
+      picks = [];
+      openId = null;
+      el("garage-compare").setAttribute("aria-pressed", String(comparing));
+      render2();
+    });
     function render2() {
       const shown = cars.filter((e) => e.car || e.pending);
       el("garage").hidden = !shown.length;
+      const tiers = shown.filter((e) => e.car).map((e) => rarity(e.car)).filter(Boolean);
+      const best = TIERS.slice().reverse().find((t) => tiers.includes(t));
+      el("garage-stats").textContent = tiers.length ? tiers.length + " logged" + (best && best !== "Common" ? " · " + tiers.filter((t) => t === best).length + " " + best : "") : "";
+      el("garage-compare").hidden = tiers.length < 2;
+      el("compare-hint").hidden = !comparing;
+      if (tiers.length < 2) comparing = false;
       el("garage-list").replaceChildren(...shown.map((e) => {
         const b = node2("button", null, "garage-card");
         b.type = "button";
         b.dataset.id = e.id;
         b.setAttribute("aria-expanded", String(openId === e.id));
+        if (comparing) b.setAttribute("aria-pressed", String(picks.includes(e.id)));
         if (e.thumb) {
           const img = node2("img");
           img.src = e.thumb;
           img.alt = "";
           b.append(img);
         }
+        const tier = e.car && rarity(e.car);
+        if (tier) {
+          const t = node2("em", tier, "tier");
+          t.dataset.tier = tier;
+          b.append(t);
+        }
         b.append(
           node2("strong", e.car ? labelFor(e.car) : "Identifying…"),
           node2("span", e.car ? (e.car.years ? yearText(e.car.years) + "?" : "Year ?") + " · " + worthText(e.car) : "Reply on its way")
         );
         b.addEventListener("click", () => {
-          openId = openId === e.id ? null : e.id;
+          if (comparing) {
+            if (!e.car) return;
+            picks = picks.includes(e.id) ? picks.filter((x) => x !== e.id) : [...picks, e.id].slice(-2);
+          } else openId = openId === e.id ? null : e.id;
           render2();
         });
         return b;
       }));
-      const open = shown.find((e) => e.id === openId && e.car);
+      renderCompare(shown);
+      const open = !comparing && shown.find((e) => e.id === openId && e.car);
       const panel = el("garage-detail");
       panel.hidden = !open;
       panel.replaceChildren();
@@ -3079,13 +3430,50 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         row.append(node2("dt", label), node2("dd", value));
         list.append(row);
       }
-      panel.append(list, node2("p", "AI guesses from the camera. A VIN scan gives official data.", "fine"));
+      panel.append(barsNode(car), list, node2("p", "AI guesses from the camera. A VIN scan gives official data.", "fine"));
+    }
+    function renderCompare(shown) {
+      const view = el("garage-compare-view");
+      const pair = picks.map((id) => shown.find((e) => e.id === id && e.car)).filter(Boolean);
+      view.hidden = !comparing || pair.length < 2;
+      view.replaceChildren();
+      if (view.hidden) return;
+      const [a, b] = pair.map((e) => e.car);
+      const better = (x, y) => x == null || y == null ? 0 : Math.sign(y - x);
+      const num = (t, lo, hi) => {
+        const n2 = String(t ?? "").replace(/,/g, "").match(/\d+(?:\.\d+)?/g)?.map(Number).filter((x) => x >= lo && x <= hi);
+        return n2?.length ? n2.slice(0, 2).reduce((x, y) => x + y) / Math.min(2, n2.length) : null;
+      };
+      const rows2 = [
+        ["Model", labelFor(a), labelFor(b)],
+        ["Rarity", rarity(a), rarity(b)],
+        ["Years", a.years ? yearText(a.years) + "?" : "?", b.years ? yearText(b.years) + "?" : "?"],
+        ["Worth", worthText(a), worthText(b), a.value && b.value ? Math.sign(b.value.value_high - a.value.value_high) : 0],
+        ["Power", a.details?.power ?? "?", b.details?.power ?? "?", better(num(a.details?.power, 40, 2e3), num(b.details?.power, 40, 2e3))],
+        ["0–60", a.details?.accel ?? "?", b.details?.accel ?? "?", -better(num(a.details?.accel, 1.5, 30), num(b.details?.accel, 1.5, 30))],
+        ["Engine", a.details?.engine ?? "?", b.details?.engine ?? "?"],
+        ["Drivetrain", a.details?.drive ?? "?", b.details?.drive ?? "?"],
+        ["Body", a.details?.body ?? "?", b.details?.body ?? "?"]
+      ];
+      const table2 = node2("table");
+      for (const [label, x, y, winner = 0] of rows2) {
+        const tr = node2("tr");
+        const cx = node2("td", x), cy = node2("td", y);
+        if (winner < 0) cx.className = "win";
+        if (winner > 0) cy.className = "win";
+        tr.append(node2("th", label), cx, cy);
+        table2.append(tr);
+      }
+      const bars = node2("div", null, "compare-bars");
+      bars.append(barsNode(a), barsNode(b));
+      view.append(table2, bars, node2("p", 'Both columns are AI estimates with "?". Highlighted: more power, quicker 0–60, higher worth.', "fine"));
     }
     return {
       // A sent scan gets an entry at once, so its reply is kept even if the lock ends.
       // The picture is kept as a page-local blob, never copied into the page text.
-      add(look, image) {
-        const e = { id: ++serial, look, thumb: null, at: performance.now(), car: null, pending: true };
+      add(look, image, print = null) {
+        const t = performance.now();
+        const e = { id: ++serial, look, print, thumb: null, at: t, seen: t, car: null, pending: true };
         cars.unshift(e);
         if (cars.length > MAX) drop(cars.pop());
         render2();
@@ -3104,19 +3492,40 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
           e.car = car;
           e.at = performance.now();
         }
+        const twin = car && cars.find((o) => o !== e && o.car && performance.now() - o.at < KEEP_MS && o.car.make === car.make && o.car.model === car.model && samePrint(o.print, e.print));
+        if (twin) {
+          e.car = merge(twin.car, car);
+          e.views = (twin.views || 1) + 1;
+          if (!e.thumb && twin.thumb) {
+            e.thumb = twin.thumb;
+            twin.thumb = null;
+          }
+          drop(cars.splice(cars.indexOf(twin), 1)[0]);
+        }
         const i = cars.indexOf(e);
         if (!e.car && i >= 0) drop(cars.splice(i, 1)[0]);
         render2();
         if (!quiet) onResolved?.(e);
       },
-      // Same car, same rough angle, recently: strict appearance match only.
-      find(look, t = performance.now()) {
-        return cars.find((e) => t - e.at < KEEP_MS && (e.pending || e.car) && similar(e.look, look, true)) || null;
+      // v0.17: recently seen (dropped and re-tapped) -> loose match on colour and outline.
+      // Older -> appearance, colour and outline must all agree, and only one car may match.
+      find(look, print = null, t = performance.now()) {
+        const live = cars.filter((e) => t - e.at < KEEP_MS && (e.pending || e.car));
+        const recent = live.filter((e) => t - e.seen < RECENT_MS && samePrint(e.print, print) && similar(e.look, look)).sort((a, b) => printParts(a.print, print).color - printParts(b.print, print).color);
+        if (recent.length) return { entry: recent[0], recent: true };
+        const older = live.filter((e) => samePrint(e.print, print, true) && similar(e.look, look, true));
+        return older.length === 1 ? { entry: older[0], recent: false } : null;
+      },
+      // The locked car is still in view: keep its "recently seen" clock fresh.
+      seen(e) {
+        if (e) e.seen = performance.now();
       },
       clear() {
         cars.forEach(drop);
         cars.length = 0;
         openId = null;
+        comparing = false;
+        picks = [];
         render2();
       },
       get size() {
@@ -3145,17 +3554,8 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
   };
   var now2 = () => performance.now();
   var VIN_GAP_MS = 6e3;
-  function textDetail(frame) {
-    let edges = 0, n = 0;
-    for (let y = 70; y < 130; y += 2) for (let x = 20; x < 139; x++) {
-      const k = (y * 160 + x) * 4, a = frame[k] + frame[k + 1] + frame[k + 2], b = frame[k + 4] + frame[k + 5] + frame[k + 6];
-      n++;
-      if (Math.abs(a - b) > 120) edges++;
-    }
-    return edges / n;
-  }
-  var SEARCH_MS = 1600;
-  var recoverable = /* @__PURE__ */ new Set(["geometry", "unmatched", "ambiguous", "changed", "empty", "weak", "small", "edge", "flat", "stale"]);
+  var SEARCH_MS = 4e3;
+  var recoverable = /* @__PURE__ */ new Set(["geometry", "unmatched", "ambiguous", "changed", "empty", "weak", "small", "edge", "flat", "stale", "pan"]);
   function createScanner() {
     const video = el("preview"), sample = makeSampler();
     const budget = new Budget();
@@ -3296,12 +3696,10 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       }
       subject.searching = { since: now2(), reason, checkMs, box: subject.lock.latest.box };
       card.clear();
-      pricing.detach(true);
-      clearActive();
       el("hud").dataset.searching = "true";
-      showGuide(subject.searching.box);
+      el("release").hidden = false;
       stage("gap", "gap");
-      status("Re-finding the same car…");
+      status("Signal lost. Re-acquiring the same car…");
     }
     function reacquire(subject, frame, boxes, at) {
       const last = subject.searching.box, p = center(last);
@@ -3309,11 +3707,12 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       for (const b of boxes) {
         if (b.kind !== "vehicle") continue;
         const c = center(b), ratio = area(b) / area(last);
-        if (Math.abs(c.x - p.x) > 0.6 * last.w || Math.abs(c.y - p.y) > 0.6 * last.h || ratio < 0.45 || ratio > 2.2) continue;
-        const obs = observe(frame, inspectBox(boxes, b), at);
+        const near = Math.abs(c.x - p.x) <= 0.35 * last.w && Math.abs(c.y - p.y) <= 0.35 * last.h;
+        if (Math.abs(c.x - p.x) > 1.1 * last.w || Math.abs(c.y - p.y) > 1.1 * last.h || ratio < 0.35 || ratio > 2.8) continue;
+        const obs = observe(frame, inspectBox(boxes, b, false, void 0, true), at);
         if (!obs.look) continue;
-        if (!similar(subject.lock.origin, obs.look)) {
-          other = true;
+        if (!similar(subject.lock.origin, obs.look) || !samePrint(subject.print, obs.print)) {
+          if (near) other = true;
           continue;
         }
         const d = residual(subject.lock.origin.luma, obs.look.luma);
@@ -3387,8 +3786,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         const checked = verifyFrame(active.lock, frame, t, video.currentTime);
         const restoring = active.waiting && checked.lock && !checked.lock.paused;
         if (!checked.lock || strict && (checked.lock.paused || !checkLive(checked.lock, frame, t).lock)) {
-          if (checked.reason === "pan") release("View changed. Tap the car again.", false, "pan");
-          else lose(active, checked.reason || "changed");
+          lose(active, checked.reason || "changed");
           return;
         }
         active.lock = checked.lock;
@@ -3417,6 +3815,10 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       let source;
       const live = () => id === session && intent === sequence && active === subject && !!model && !document.hidden;
       try {
+        if (subject?.searching && now2() - subject.searching.since > SEARCH_MS) {
+          lose(subject, subject.searching.reason);
+          return;
+        }
         if (!ready(video) || video.paused) return;
         if (!subject && !armed && picker.touching && !vinWanted()) return;
         if (subject) {
@@ -3465,6 +3867,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
             return;
           }
           subject.lock = next.lock;
+          garage.seen(subject.memo);
           guard();
           if (active === subject) autoSecond(subject);
         } else if (!armed) {
@@ -3486,38 +3889,90 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       }
     }
     const vinWanted = () => !!vinReader && !vinOff && !vinBusy && !!mode?.origin && budget.available && !pendingVin;
+    const VIN_MAX = 8;
+    let vinTries = 0, vinDone = null;
+    const MID = { x: W * 0.08, y: H * 0.3, w: W * 0.84, h: H * 0.4 };
     function vinCheck(frame, boxes, at) {
-      const cars = boxes.filter((b) => b.kind === "vehicle");
-      const close = !cars.length || cars.length === 1 && area(cars[0]) > 0.85 * 160 * 200;
-      if (!vinReader || vinOff || vinBusy || !mode?.origin || selected || pendingVin || !budget.available || at - vinLast < VIN_GAP_MS || !close || boxes.some((b) => b.kind === "person") || textDetail(frame) < 0.1) {
+      if (!vinReader || vinOff || vinBusy || !mode?.origin || selected || active || pendingVin || !budget.available || vinTries >= VIN_MAX || picker.touching) {
+        if (!vinBusy) vinHud(null);
+        vinSeen = null;
+        return;
+      }
+      if (boxes.some((b) => b.kind === "vehicle" && intersection(b, MID) > 0.3 * area(MID))) {
+        vinHud(null);
+        vinSeen = null;
+        return;
+      }
+      const t = textInView(video);
+      if (!t || t.score < 0.8) {
+        vinHud(t && t.score >= 0.55 ? "hint" : null);
         vinSeen = null;
         return;
       }
       const look = scene(frame);
-      if (!vinSeen || at - vinSeen.at > 900 || residual(vinSeen.look, look) > 14) {
+      if (vinDone && residual(vinDone, look) < 25) {
+        vinHud("found");
+        return;
+      }
+      vinDone = null;
+      if (at - vinLast < VIN_GAP_MS) {
+        vinHud("wait");
+        return;
+      }
+      if (!vinSeen || at - vinSeen.at > 1200 || residual(vinSeen.look, look) > 14) {
         vinSeen = { at, look };
+        vinHud("hold");
+        return;
+      }
+      if (at - vinSeen.at < 400) {
+        vinHud("hold");
         return;
       }
       vinSeen = null;
       vinLast = at;
+      vinTries++;
       void sendVin();
     }
-    async function sendVin() {
+    const vinWords = {
+      hint: "TEXT IN VIEW · AIM AT THE VIN",
+      hold: "VIN DETECTED · HOLD STEADY",
+      read: "READING VIN…",
+      wait: "VIN NOT READ · MOVE CLOSER, LESS GLARE",
+      found: "VIN READ ✓"
+    };
+    function vinHud(state2) {
+      const box = el("vin-hud");
+      if (!state2) {
+        box.hidden = true;
+        return;
+      }
+      box.hidden = false;
+      box.dataset.state = state2;
+      text("vin-hud-label", vinWords[state2]);
+    }
+    async function sendVin(manual = false) {
       const full = freeze(video);
       if (!full || !budget.reserve(false)) return;
       showBudget(budget);
       vinBusy = true;
       const controller = new AbortController(), serial = sequence;
-      status("Possible VIN in view. Reading it…");
+      status("VIN in view. Reading it…");
+      vinHud("read");
       try {
         const image = encodeCrop(full, { x: 8, y: 55, w: 144, h: 90 });
         full.width = 0;
         const vin2 = image && await readVin(mode, image, controller);
         if (serial !== sequence || active) return;
         if (vin2) {
-          status("VIN found. Looking it up…");
+          vinHud("found");
+          vinDone = scene(sample(video));
+          status("VIN " + vin2 + " read. Looking it up on NHTSA…");
           vinReader(vin2);
-        } else status("No readable VIN. Hold the plate or door sticker closer and steady.");
+          setTimeout(() => vinHud(null), 2500);
+        } else {
+          vinHud("wait");
+          status("Couldn't read every character. Move closer, cut the glare, and hold steady.");
+        }
       } catch (err) {
         if (err?.status === 404) {
           vinOff = true;
@@ -3531,6 +3986,8 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     function autoSecond(subject) {
       const car = subject.car;
       if (!el("auto-second").checked || !car || car.source !== "camera" || car.views !== 1 || subject.autoSecond || selected || !mode?.origin || subject.lock.paused || subject.searching || subject.waiting || ID_LIMIT - budget.used <= AUTO_SECOND_RESERVE || !budget.available || now2() - (subject.shownAt || 0) < 1200) return;
+      const span = car.years ? car.years.year_to - car.years.year_from : 99;
+      if (car.certainty === "high" && span <= 3) return;
       const look = subject.lock.latest.look;
       if (!look || residual(subject.lock.origin.luma, look.luma) < AUTO_SECOND_SHIFT) return;
       subject.autoSecond = true;
@@ -3569,6 +4026,8 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       pricing.attach(car);
       redraw();
       status(message);
+      text("second", active.remembered ? "Rescan" : "Second view");
+      if (active.remembered) el("second").disabled = false;
       if (!budget.available) el("second").disabled = true;
       card.refresh();
     }
@@ -3600,7 +4059,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       display(car, advice);
       historyEntry(labelFor(car), note + " " + (car.years ? (car.agreed ? "Two-view range " : "Guessed range ") + yearText(car.years) + "?" : "Year unconfirmed."));
     }
-    async function select(point, { automatic = null, second = null, automaticSecond = false, pick = null } = {}) {
+    async function select(point, { automatic = null, second = null, automaticSecond = false, pick = null, fresh = false } = {}) {
       if (!model || !ready(video) || video.paused || document.hidden) {
         if (armed) disarm();
         const failed = !model && document.documentElement.dataset.detector === "failed";
@@ -3647,6 +4106,12 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
           if (!valid()) return;
         }
         if (chosen.reason === "empty" && boxes.some((b) => b.kind === "vehicle")) return reject("miss");
+        if (chosen.reason === "empty" && !boxes.some((b) => b.kind === "vehicle") && vinReader && !vinOff && !vinBusy && current?.origin && budget.available && (textInView(video)?.score ?? 0) >= 0.55) {
+          invalidate();
+          vinLast = now2();
+          void sendVin(true);
+          return;
+        }
         if (chosen.reason === "empty" && boxes.some((b) => b.kind === "person")) return reject("person");
         if (chosen.reason === "ambiguous") return reject("ambiguous", chosen.choices);
         if (chosen.box) {
@@ -3678,6 +4143,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
           lock: verified.lock,
           car: null,
           lastMediaTime: mediaTime,
+          print: obs.print,
           focusTap: chosen.focused ? relativeTap(point, obs.box) : null,
           memo: second?.memo || null,
           autoSecond: !!second
@@ -3707,14 +4173,18 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
           historyEntry("Demo Sedan", "Simulated result. No frame sent.");
           return;
         }
-        const known = !second && el("remember-cars").checked && garage.find(obs.look);
-        if (known) {
+        const match = !second && !fresh && el("remember-cars").checked && garage.find(obs.look, obs.print);
+        if (match) {
+          const known = match.entry;
           active.memo = known;
+          active.remembered = true;
+          garage.seen(known);
           if (known.car) {
             stage("result");
-            display(known.car, "Remembered from an earlier scan. No scan used." + (known.car.views === 1 ? " Second view asks again." : ""));
+            display(known.car, (match.recent ? "Same car as a moment ago. No scan used." : "Remembered from an earlier scan. No scan used.") + " Wrong car? Tap Rescan.");
             historyEntry(labelFor(known.car), "Remembered. No scan used.");
           } else showPending("This car's reply is still on its way. No new scan.");
+          updateControls();
           return;
         }
         if (!budget.available || auto && !budget.automatic) {
@@ -3739,7 +4209,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         if (!budget.reserve(auto)) return reject("stale");
         showBudget(budget);
         ticket.posted = true;
-        memo = second ? second.memo || null : garage.add(obs.look, image);
+        memo = second ? second.memo || null : garage.add(obs.look, image, obs.print);
         active.memo = memo;
         historyEntry("Checking…", "One frame from this lock.");
         stage("pending");
@@ -3795,7 +4265,9 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       }
     }
     el("second").addEventListener("click", () => {
-      if (active) void select(center(active.lock.latest.box), { second: active });
+      if (!active) return;
+      if (active.remembered) void select(center(active.lock.latest.box), { fresh: true });
+      else void select(center(active.lock.latest.box), { second: active });
     });
     el("release").addEventListener("click", () => {
       picker.refused(null);
@@ -3899,6 +4371,154 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     }
   }
 
+  // src/app/vin-report.mjs
+  var API = "https://api.nhtsa.gov";
+  var clean = (v) => {
+    const s = String(v ?? "").trim();
+    return !s || /^(0|not applicable|unknown|n\/a|not reported|null)$/i.test(s) || s.length > 90 || /[<>@\r\n]|\b[A-HJ-NPR-Z0-9]{17}\b/i.test(s) ? null : s;
+  };
+  var GROUPS = [
+    ["Vehicle", [
+      ["Year", "ModelYear"],
+      ["Make", "Make"],
+      ["Model", "Model"],
+      ["Trim", "Trim"],
+      ["Series", "Series"],
+      ["Body", "BodyClass"],
+      ["Doors", "Doors"],
+      ["Seats", "Seats"],
+      ["Base price", "BasePrice"]
+    ]],
+    ["Engine", [
+      ["Engine", "EngineModel"],
+      ["Displacement", "DisplacementL", (v) => v.replace(/(\.\d)\d+$/, "$1") + " L"],
+      ["Cylinders", "EngineCylinders"],
+      ["Layout", "EngineConfiguration"],
+      ["Horsepower", "EngineHP", (v) => v + " hp"],
+      ["Turbo", "Turbo"],
+      ["Fuel", "FuelTypePrimary"],
+      ["Second fuel", "FuelTypeSecondary"],
+      ["Electrification", "ElectrificationLevel"],
+      ["Battery", "BatteryKWh", (v) => v + " kWh"]
+    ]],
+    ["Drivetrain", [["Drive", "DriveType"], ["Transmission", "TransmissionStyle"], ["Speeds", "TransmissionSpeeds"]]],
+    ["Safety equipment", [
+      ["Front airbags", "AirBagLocFront"],
+      ["Side airbags", "AirBagLocSide"],
+      ["Curtain airbags", "AirBagLocCurtain"],
+      ["Knee airbags", "AirBagLocKnee"],
+      ["ABS", "ABS"],
+      ["Stability control", "ESC"],
+      ["Traction control", "TractionControl"],
+      ["Backup camera", "BackupCamera"],
+      ["Blind spot warning", "BlindSpotMon"],
+      ["Lane departure warning", "LaneDepartureWarning"],
+      ["Lane keeping", "LaneKeepSystem"],
+      ["Adaptive cruise", "AdaptiveCruiseControl"],
+      ["Auto emergency braking", "CIB"],
+      ["Forward collision warning", "ForwardCollisionWarning"],
+      ["Tire pressure monitor", "TPMS"],
+      ["Keyless ignition", "KeylessIgnition"]
+    ]],
+    ["Size and weight", [["Weight class", "GVWR"], ["Wheelbase", "WheelBaseShort", (v) => v + " in"], ["Wheel size", "WheelSizeFront", (v) => v + " in"]]],
+    ["Built", [["Maker", "Manufacturer"], ["Plant", "PlantCity"], ["State", "PlantState"], ["Country", "PlantCountry"]]]
+  ];
+  function groups(row) {
+    return GROUPS.map(([title, fields2]) => [title, fields2.flatMap(([label, key2, fmt]) => {
+      const v = clean(row?.[key2]);
+      return v ? [[label, fmt ? fmt(v) : v]] : [];
+    })]).filter(([, rows2]) => rows2.length);
+  }
+  async function json(url, signal) {
+    const r = await fetch(url, { signal, credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store" });
+    if (!r.ok) throw Error(String(r.status));
+    return r.json();
+  }
+  async function extras({ year, make, model }, signal) {
+    const q = "make=" + encodeURIComponent(make) + "&model=" + encodeURIComponent(model) + "&modelYear=" + year;
+    const [recalls, complaints, ratings] = await Promise.allSettled([
+      json(API + "/recalls/recallsByVehicle?" + q, signal),
+      json(API + "/complaints/complaintsByVehicle?" + q, signal),
+      json(API + "/SafetyRatings/modelyear/" + year + "/make/" + encodeURIComponent(make) + "/model/" + encodeURIComponent(model), signal).then(async (list) => {
+        const id = list?.Results?.[0]?.VehicleId;
+        return id ? { variant: list.Results[0].VehicleDescription, row: (await json(API + "/SafetyRatings/VehicleId/" + id, signal))?.Results?.[0] } : null;
+      })
+    ]);
+    const out = {};
+    if (recalls.status === "fulfilled") out.recalls = (recalls.value?.results || []).slice(0, 30).map((r) => ({
+      part: clean(r.Component),
+      what: clean(String(r.Summary || "").slice(0, 200).replace(/\s+\S*$/, "") + "…"),
+      when: clean(r.ReportReceivedDate),
+      id: clean(r.NHTSACampaignNumber)
+    }));
+    if (complaints.status === "fulfilled") {
+      const parts = {};
+      for (const c of complaints.value?.results || [])
+        for (const p of String(c.components || "").split(",")) {
+          const k = p.trim();
+          if (k) parts[k] = (parts[k] || 0) + 1;
+        }
+      out.complaints = {
+        count: complaints.value?.count ?? 0,
+        top: Object.entries(parts).sort((a, b) => b[1] - a[1]).slice(0, 5)
+      };
+    }
+    if (ratings.status === "fulfilled" && ratings.value?.row) {
+      const r = ratings.value.row, star = (v) => /^[1-5]$/.test(String(v)) ? "★".repeat(+v) + "☆".repeat(5 - v) : null;
+      out.stars = { variant: clean(ratings.value.variant), rows: [
+        ["Overall", star(r.OverallRating)],
+        ["Frontal crash", star(r.OverallFrontCrashRating)],
+        ["Side crash", star(r.OverallSideCrashRating)],
+        ["Rollover", star(r.RolloverRating)]
+      ].filter(([, v]) => v) };
+    }
+    return out;
+  }
+  var n = (tag, text2, cls) => {
+    const e = document.createElement(tag);
+    if (text2 != null) e.textContent = text2;
+    if (cls) e.className = cls;
+    return e;
+  };
+  function table(rows2) {
+    const dl = n("dl");
+    for (const [k, v] of rows2) {
+      const d = n("div");
+      d.append(n("dt", k), n("dd", v));
+      dl.append(d);
+    }
+    return dl;
+  }
+  function renderReport(row, more = null) {
+    const box = el("vin-report");
+    box.replaceChildren();
+    for (const [title, rows2] of groups(row)) box.append(n("h3", title), table(rows2));
+    if (more?.stars?.rows.length) box.append(
+      n("h3", "Crash-test stars · NHTSA"),
+      n("p", more.stars.variant, "fine"),
+      table(more.stars.rows)
+    );
+    if (more?.recalls) {
+      box.append(n("h3", "Recalls · " + more.recalls.length));
+      if (!more.recalls.length) box.append(n("p", "No recall campaigns on file for this year, make and model."));
+      else {
+        const ul = n("ul", null, "recalls");
+        for (const r of more.recalls) {
+          const li = n("li");
+          li.append(n("strong", r.part || "Recall"), n("span", " " + (r.what || "")), n("small", " · " + [r.when, r.id].filter(Boolean).join(" · ")));
+          ul.append(li);
+        }
+        box.append(ul, n("p", "Recalls are listed for the year, make and model. Whether one applies to this exact VIN, and whether it was fixed, is on nhtsa.gov/recalls.", "fine"));
+      }
+    }
+    if (more?.complaints) box.append(
+      n("h3", "Owner complaints · " + more.complaints.count),
+      more.complaints.top.length ? table(more.complaints.top.map(([k, v]) => [k.toLowerCase().replace(/^./, (c) => c.toUpperCase()), v + " reports"])) : n("p", "No owner complaints on file.")
+    );
+    if (!more) box.append(n("p", "Looking up recalls, complaints and crash stars…", "fine"));
+    box.hidden = false;
+  }
+
   // src/app/vin.mjs
   function profile(row) {
     if (String(row?.ErrorCode ?? "").trim() !== "0" || !/^\d{4}$/.test(String(row.ModelYear))) return null;
@@ -3932,6 +4552,8 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       el("decode").disabled = false;
       el("vin-use").hidden = true;
       el("facts").replaceChildren();
+      el("vin-report").replaceChildren();
+      el("vin-report").hidden = true;
       scanner2.cancelVin();
       report("");
     }
@@ -3970,7 +4592,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       report(fromCamera ? "VIN read by the camera. Looking it up on NHTSA…" : "Checking the VIN you entered…");
       try {
         const res = await fetch(
-          "https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues/" + encodeURIComponent(vin2) + "?format=json",
+          "https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValuesExtended/" + encodeURIComponent(vin2) + "?format=json",
           { signal: ctrl.signal, credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store", redirect: "error" }
         );
         if (!res.ok) throw Error();
@@ -3988,6 +4610,11 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
           el("facts").append(li);
         }
         el("vin-use").hidden = false;
+        renderReport(row);
+        extras({ year: decoded.years.year_from, make: row.Make, model: row.Model }, ctrl.signal).then((more) => {
+          if (request === ctrl || decoded) renderReport(row, more);
+        }).catch(() => {
+        });
         if (fromCamera) el("vin-use").click();
       } catch {
         if (request === ctrl) report("VIN lookup unavailable. No label assigned.");
