@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1014">
 <meta name="referrer" content="no-referrer">
-<title>Car HUD · 0.15.0-lab.1</title>
+<title>Car HUD · 0.16.0-lab.1</title>
 <style>
 * {box-sizing: border-box}
 :root {
@@ -45,7 +45,45 @@ button:focus-visible,summary:focus-visible,input:focus-visible {outline:2px soli
   border-radius:15px;
   isolation:isolate;
 }
-#preview {display:block; width:100%; height:100%; object-fit:cover; touch-action:manipulation}
+#preview {display:block; width:100%; height:100%; object-fit:cover;
+  /* v0.16: the camera owns every touch. No scroll, no zoom, no Safari "Copy" menu. */
+  touch-action:none; -webkit-touch-callout:none; -webkit-user-select:none; user-select:none}
+#screen {-webkit-touch-callout:none; -webkit-user-select:none; user-select:none}
+
+/* Ambient outlines: corner brackets on every car the detector sees. */
+#outlines {position:absolute; inset:0; pointer-events:none}
+#outlines .ghost {position:absolute; transition:left .18s linear,top .18s linear,width .18s linear,height .18s linear,opacity .3s;
+  --c:#7fe7ff; --l:14px;
+  background:
+    linear-gradient(var(--c),var(--c)) 0 0/var(--l) 1.5px, linear-gradient(var(--c),var(--c)) 0 0/1.5px var(--l),
+    linear-gradient(var(--c),var(--c)) 100% 0/var(--l) 1.5px, linear-gradient(var(--c),var(--c)) 100% 0/1.5px var(--l),
+    linear-gradient(var(--c),var(--c)) 0 100%/var(--l) 1.5px, linear-gradient(var(--c),var(--c)) 0 100%/1.5px var(--l),
+    linear-gradient(var(--c),var(--c)) 100% 100%/var(--l) 1.5px, linear-gradient(var(--c),var(--c)) 100% 100%/1.5px var(--l);
+  background-repeat:no-repeat; filter:drop-shadow(0 0 3px #00d0ff88)}
+
+/* Hold ring: fills while the finger is down, then locks into a solid circle. */
+#hold-ring {position:absolute; width:58px; height:58px; margin:-29px 0 0 -29px; border-radius:50%;
+  background:conic-gradient(#7fe7ff var(--p,0%), #ffffff22 0); pointer-events:none;
+  -webkit-mask:radial-gradient(circle,transparent 23px,#000 24px); mask:radial-gradient(circle,transparent 23px,#000 24px)}
+@property --p {syntax:"<percentage>"; inherits:false; initial-value:0%}
+#hold-ring.filling {animation:fill .34s linear forwards}
+#hold-ring.held {--p:100%; box-shadow:0 0 18px #00d0ff; animation:pulse 1s ease-in-out infinite}
+@keyframes fill {to {--p:100%}}
+@keyframes pulse {50% {transform:scale(1.12)}}
+
+/* The chooser: numbered outlines plus chips fanned around the finger. */
+#pick-chips {position:absolute; inset:0; pointer-events:none}
+#pick-chips .pick {position:absolute; border:1.5px dashed #ffffff99; border-radius:4px; background:#00d0ff10}
+#pick-chips .pick::before {content:attr(data-n); position:absolute; left:4px; top:4px; min-width:18px; padding:1px 5px;
+  font:700 12px/16px ui-monospace,monospace; color:#071016; background:#ffffffcc; border-radius:3px; text-align:center}
+#pick-chips .pick.on {border:2px solid #7fe7ff; background:#00d0ff26; box-shadow:0 0 0 1px #0009,0 0 22px #00d0ffaa; z-index:1}
+#pick-chips .pick.on::before {background:#7fe7ff}
+#pick-chips .chip {position:absolute; width:40px; height:40px; margin:-20px 0 0 -20px; border-radius:50%;
+  display:grid; place-items:center; font:700 17px ui-monospace,monospace; color:#e9fbff;
+  background:#0b1720dd; border:2px solid #7fe7ff88; transition:transform .12s}
+#pick-chips .chip.on {background:#7fe7ff; color:#071016; border-color:#fff; transform:scale(1.22); box-shadow:0 0 16px #00d0ff}
+
+
 #intro {position:absolute; inset:0; display:grid; justify-items:center; align-content:center; gap:12px; text-align:center;
  background:radial-gradient(ellipse at 50% 35%,#223541,#141d26 78%); pointer-events:none}
 #intro svg {color:var(--accent)}
@@ -230,25 +268,27 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
 #garage-detail dt {color:var(--dim)}
 #garage-detail dd {margin:0; text-align:right}
 #garage-detail .fine {color:#a8b8c5; font-size:12px; margin:8px 0 0}
+#build-tag {font:600 10px ui-monospace,monospace; color:#7fe7ff; border:1px solid #7fe7ff66; border-radius:4px; padding:1px 4px; margin-left:6px; vertical-align:middle}
 </style>
 </head>
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD</h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.16.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
   <div id="scene">
     <div id="screen">
-      <video id="preview" autoplay muted playsinline aria-label="Camera. Tap a parked vehicle to select it."></video>
+      <video id="preview" autoplay muted playsinline aria-label="Camera. Tap a parked vehicle to select it, or press and hold to choose between overlapping cars."></video>
       <div id="intro">
         <svg width="76" height="64" viewBox="0 0 76 64" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" aria-hidden="true"><path d="M2 16V3h13M61 3h13v13M2 48v13h13M61 61h13V48M12 45h52l-1-11-5-3-6-11H24l-6 11-5 3zM18 31h40M19 36l8 2m30-2-8 2M17 45v4h7v-4m28 0v4h7v-4"/></svg>
         <strong>Frame one parked car</strong>
-        <span>Frame the whole car, then tap its body.<br>Keep people and plates out of view.</span>
+        <span>Tap a car to lock it. Cars overlapping?<br>Press and hold, then slide to pick one.<br>Keep people and plates out of view.</span>
       </div>
       <div id="aim-reticle" hidden aria-hidden="true"><span></span></div>
       <div id="checking-guide" hidden aria-hidden="true"></div>
+      <div id="outlines" aria-hidden="true"></div>
       <div id="choices" hidden aria-hidden="true"></div>
       <div id="hud" hidden>
         <div id="lockbox" aria-hidden="true"></div>
@@ -390,7 +430,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.15.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.16.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -528,11 +568,11 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       this.boot = keyIn(formats, backend2, "Local detector") + " · " + delay(ms) + " ms to ready · " + pixels(w) + "×" + pixels(h);
       this.startup = "ready";
     }
-    begin(mode, action, now2) {
+    begin(mode, action, now3) {
       this.last = {
         mode: keyIn(modes, mode, "Unknown mode"),
         action: keyIn(actions, action, "Tap"),
-        at: now2,
+        at: now3,
         passes: 0,
         lock: "checking",
         request: "not requested",
@@ -549,7 +589,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     target(w, h, fill) {
       if (this.last) this.last.scale = pixels(w) + "×" + pixels(h) + " px" + (Number.isFinite(fill) ? " · " + Math.round(Math.max(0, Math.min(1, fill)) * 100) + "% of width" : "");
     }
-    event(key2, now2, reason, checkMs) {
+    event(key2, now3, reason, checkMs) {
       if (typeof key2 !== "string" || !Object.hasOwn(labels, key2)) return;
       if (key2 === "opening") {
         this.clear();
@@ -570,7 +610,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         this.startup = key2;
         return;
       }
-      const time = delay(now2 - a.at) + " ms";
+      const time = delay(now3 - a.at) + " ms";
       if (key2 === "detect") {
         a.passes = 1;
         return;
@@ -651,7 +691,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.15.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.16.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -796,6 +836,8 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
   }
   var MINOR_SHARE = 0.08;
   var COVER_LIMIT = 0.4;
+  var PICK_COVER = 0.7;
+  var TWIN_IOU = 0.5;
   var clip = (a, b) => {
     const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y);
     const w = Math.min(a.x + a.w, b.x + b.w) - x, h = Math.min(a.y + a.h, b.y + b.h) - y;
@@ -812,7 +854,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     ];
     return bands.map((b) => clip(b, n)).filter(Boolean);
   }
-  function inspectBox(boxes, box, auto = false, minor = MINOR_SHARE) {
+  function inspectBox(boxes, box, auto = false, minor = MINOR_SHARE, explicit = false) {
     if (!box || box.kind === "person") return { reason: "empty" };
     if (box.w < (auto ? 32 : 21) || box.h < (auto ? 26 : 16)) return { reason: "small" };
     if (box.score < (auto ? 0.52 : 0.38)) return { reason: "weak" };
@@ -822,7 +864,8 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       const visible = intersection(rect, n);
       if (n.kind === "person" && visible > 0) return { reason: "person" };
       if (!(visible > 0.12 * Math.min(area(n), area(box)) && visible > minor * area(box))) continue;
-      if (auto || intersection(box, n) > COVER_LIMIT * area(box)) return { reason: "ambiguous" };
+      const covered = intersection(box, n) / area(box);
+      if (auto || !explicit && covered > COVER_LIMIT || explicit && (covered > PICK_COVER || overlap(box, n) > TWIN_IOU)) return { reason: "ambiguous" };
       masks.push(...maskParts(rect, box, n));
     }
     return { box, rect, masks };
@@ -851,7 +894,23 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     const matches = boxes.filter((b) => b.kind !== "person" && samePosition(previous, b));
     if (!matches.length) return { reason: "empty" };
     const best = matches.reduce((a, b) => overlap(previous, a) >= overlap(previous, b) ? a : b);
-    return inspectBox(boxes, best);
+    return inspectBox(boxes, best, false, MINOR_SHARE, true);
+  }
+  function carsAt(boxes, point, pad = 0.04) {
+    return boxes.filter((b) => b.kind !== "person" && contains({ x: b.x - pad * b.w, y: b.y - pad * b.h, w: (1 + 2 * pad) * b.w, h: (1 + 2 * pad) * b.h }, point)).sort((a, b) => b.y + b.h - (a.y + a.h) || area(b) - area(a));
+  }
+  function pickBox(boxes, wanted) {
+    let best = null, score = 0;
+    for (const b of boxes) {
+      if (b.kind === "person") continue;
+      const o = overlap(b, wanted);
+      if (o > score) {
+        score = o;
+        best = b;
+      }
+    }
+    if (!best || score < 0.35) return { reason: "empty" };
+    return inspectBox(boxes, best, false, MINOR_SHARE, true);
   }
 
   // src/shared/identity.mjs
@@ -1490,17 +1549,17 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
   var MIN_LISTINGS = 5;
   var MARKET_WINDOW = 7;
   var DAY_MS = 864e5;
-  var asDay = (now2 = Date.now()) => new Date(now2).toISOString().slice(0, 10);
+  var asDay = (now3 = Date.now()) => new Date(now3).toISOString().slice(0, 10);
   var validPrice = (v) => Number.isSafeInteger(v) && v >= 500 && v <= 1e7;
   var usd = (v) => new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
     maximumFractionDigits: 0
   }).format(v);
-  function dayIsRecent(day, maxAge, now2 = Date.now()) {
+  function dayIsRecent(day, maxAge, now3 = Date.now()) {
     if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
     const date = Date.parse(day + "T00:00:00Z");
-    const age = (Date.parse(asDay(now2)) - date) / DAY_MS;
+    const age = (Date.parse(asDay(now3)) - date) / DAY_MS;
     return Number.isFinite(date) && asDay(date) === day && age >= 0 && age <= maxAge;
   }
   function queryFor(raw) {
@@ -1509,8 +1568,8 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     const zip = typeof raw?.zip === "string" ? raw.zip.trim() : "";
     return car && years && VALID_ZIP.test(zip) ? { ...car, ...years, zip } : null;
   }
-  function validMarketResult(result, query2, now2 = Date.now()) {
-    return !!query2 && result?.outcome === "range" && result.source === "MarketCheck" && result.currency === "USD" && sameFamily(result, query2) && result.zip === query2.zip && result.year_from === query2.year_from && result.year_to === query2.year_to && result.radius_miles === MILES && Number.isInteger(result.count) && result.count >= MIN_LISTINGS && result.count <= 30 && [result.low, result.mid, result.high].every(validPrice) && result.low <= result.mid && result.mid <= result.high && dayIsRecent(result.date, 1, now2) && dayIsRecent(result.oldest, MARKET_WINDOW, now2) && dayIsRecent(result.latest, MARKET_WINDOW, now2) && result.oldest <= result.latest && result.latest <= result.date;
+  function validMarketResult(result, query2, now3 = Date.now()) {
+    return !!query2 && result?.outcome === "range" && result.source === "MarketCheck" && result.currency === "USD" && sameFamily(result, query2) && result.zip === query2.zip && result.year_from === query2.year_from && result.year_to === query2.year_to && result.radius_miles === MILES && Number.isInteger(result.count) && result.count >= MIN_LISTINGS && result.count <= 30 && [result.low, result.mid, result.high].every(validPrice) && result.low <= result.mid && result.mid <= result.high && dayIsRecent(result.date, 1, now3) && dayIsRecent(result.oldest, MARKET_WINDOW, now3) && dayIsRecent(result.latest, MARKET_WINDOW, now3) && result.oldest <= result.latest && result.latest <= result.date;
   }
   function directLink(text2) {
     let url;
@@ -1529,14 +1588,14 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\/+$/, "");
     return url.href;
   }
-  function manualSample(ads, now2 = Date.now()) {
+  function manualSample(ads, now3 = Date.now()) {
     if (ads.length !== 3) throw Error("Enter three different comparable ads.");
     const links = /* @__PURE__ */ new Set();
     const rows2 = ads.map(({ link, price, date }) => {
       link = directLink(link);
       if (links.has(link)) throw Error("Use three different listings.");
       if (!validPrice(price)) throw Error("Enter each asking price in whole dollars, from $500 to $10 million.");
-      if (!dayIsRecent(date, 30, now2)) throw Error("Use prices checked within the past 30 days.");
+      if (!dayIsRecent(date, 30, now3)) throw Error("Use prices checked within the past 30 days.");
       links.add(link);
       return { link, price, date };
     }).sort((a, b) => a.price - b.price);
@@ -1934,18 +1993,18 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     if (!obs?.look) throw Error("Need one confirmed observation");
     return { origin: obs.look, latest: obs, lastScene: obs.scene };
   }
-  function advance(lock, frame, boxes, capturedAt, now2) {
+  function advance(lock, frame, boxes, capturedAt, now3) {
     const old = lock.latest;
     if (capturedAt < old.at) return { ignored: true };
-    if (now2 - capturedAt > MAX_AGE_MS || capturedAt - old.at > LOCK_TTL_MS) return { reason: "stale" };
+    if (now3 - capturedAt > MAX_AGE_MS || capturedAt - old.at > LOCK_TTL_MS) return { reason: "stale" };
     const observation = observe(frame, followBox(old.box, boxes), capturedAt);
     if (!observation.look) return observation;
     if (residual(old.scene, observation.scene) > SCENE_LIMIT || !similar(lock.origin, observation.look) || !similar(old.look, observation.look))
       return { reason: "changed" };
     return { lock: { ...lock, latest: observation, lastScene: observation.scene } };
   }
-  function checkLive(lock, frame, now2) {
-    if (!frame || now2 - lock.latest.at > LOCK_TTL_MS) return { reason: "stale" };
+  function checkLive(lock, frame, now3) {
+    if (!frame || now3 - lock.latest.at > LOCK_TTL_MS) return { reason: "stale" };
     const nextScene = scene(frame);
     if (residual(lock.lastScene, nextScene) > SCENE_LIMIT) return { reason: "pan" };
     const b = lock.latest.box, current = signature(frame, b);
@@ -1953,8 +2012,8 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       return { reason: "changed" };
     return { lock: { ...lock, lastScene: nextScene } };
   }
-  function aim(previous, frame, boxes, capturedAt, now2) {
-    if (now2 - capturedAt > MAX_AGE_MS) return null;
+  function aim(previous, frame, boxes, capturedAt, now3) {
+    if (now3 - capturedAt > MAX_AGE_MS) return null;
     const obs = observe(frame, selectAt(boxes, RETICLE, true), capturedAt);
     if (!obs.look) return null;
     const stable = previous && capturedAt > previous.latest.at && capturedAt - previous.latest.at <= 720 && capturedAt - previous.first.at <= 1800 && samePosition(previous.first.box, obs.box, true) && similar(previous.first.look, obs.look, true) && residual(previous.latest.scene, obs.scene) <= SCENE_LIMIT;
@@ -2264,6 +2323,185 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     } };
   }
 
+  // src/app/picker.mjs
+  var HOLD_MS = 340;
+  var SLOP_PX = 12;
+  var CYCLE_MS = 3e3;
+  var CHIP_R = 96;
+  var now = () => performance.now();
+  function createPicker({ video, layer, latest, onTap, onPick, onHint }) {
+    let press = null, hold = null, last = null, shown = [];
+    const ring = make("hold-ring"), chips = make("pick-chips");
+    layer.append(ring, chips);
+    function make(id) {
+      const d = document.createElement("div");
+      d.id = id;
+      d.hidden = true;
+      return d;
+    }
+    const pct = (b) => ({
+      left: b.x * 100 / W + "%",
+      top: b.y * 100 / H + "%",
+      width: b.w * 100 / W + "%",
+      height: b.h * 100 / H + "%"
+    });
+    function render2(boxes, locked) {
+      if (hold) return;
+      const cars = (boxes || []).filter((b) => b.kind !== "person" && !(locked && overlap(b, locked) > 0.5));
+      while (shown.length > cars.length) shown.pop().remove();
+      cars.forEach((b, i) => {
+        let d = shown[i];
+        if (!d) {
+          d = document.createElement("div");
+          d.className = "ghost";
+          layer.prepend(d);
+          shown.push(d);
+        }
+        Object.assign(d.style, pct(b));
+        d.style.opacity = Math.min(0.9, 0.35 + b.score * 0.5).toFixed(2);
+      });
+    }
+    function wipe() {
+      shown.forEach((d) => d.remove());
+      shown = [];
+    }
+    const point = (e) => toPreview(e, video.getBoundingClientRect());
+    function down(e) {
+      if (!e.isPrimary || e.button > 0) return;
+      e.preventDefault();
+      const bounds = video.getBoundingClientRect();
+      press = {
+        x: e.clientX,
+        y: e.clientY,
+        at: now(),
+        id: e.pointerId,
+        px: e.clientX - bounds.left,
+        py: e.clientY - bounds.top
+      };
+      try {
+        video.setPointerCapture(e.pointerId);
+      } catch {
+      }
+      Object.assign(ring.style, { left: press.px + "px", top: press.py + "px" });
+      ring.hidden = false;
+      ring.className = "";
+      void ring.offsetWidth;
+      ring.className = "filling";
+      press.timer = setTimeout(() => startHold(point(e)), HOLD_MS);
+    }
+    function startHold(p) {
+      if (!press) return;
+      const boxes = latest();
+      ring.className = "held";
+      navigator.vibrate?.(12);
+      const stack = boxes ? carsAt(boxes, p) : [];
+      hold = { p, stack, pick: 0 };
+      wipe();
+      if (!boxes) return onHint("Still looking. Let go to scan the spot under your finger.");
+      if (!stack.length) return onHint("No car under your finger.");
+      drawStack();
+      onHint(stack.length > 1 ? stack.length + " cars here. Slide onto a number, then let go." : "Let go to lock this car.");
+    }
+    function drawStack() {
+      chips.replaceChildren();
+      const { stack } = hold;
+      const up2 = press.py > CHIP_R + 30, n = stack.length;
+      stack.forEach((b, i) => {
+        const box = document.createElement("div");
+        box.className = "pick" + (i === hold.pick ? " on" : "");
+        Object.assign(box.style, pct(b));
+        box.dataset.n = i + 1;
+        chips.append(box);
+        if (n < 2) return;
+        const a = (up2 ? -1 : 1) * (Math.PI / 2) + (i - (n - 1) / 2) * Math.min(0.95, 2.2 / n);
+        const chip = document.createElement("span");
+        chip.className = "chip" + (i === hold.pick ? " on" : "");
+        chip.textContent = i + 1;
+        Object.assign(chip.style, { left: press.px + Math.cos(a) * CHIP_R + "px", top: press.py + Math.sin(a) * CHIP_R + "px" });
+        chip.dataset.i = i;
+        chips.append(chip);
+      });
+      chips.hidden = false;
+    }
+    function move(e) {
+      if (!press || e.pointerId !== press.id) return;
+      const dx = e.clientX - press.x, dy = e.clientY - press.y;
+      if (!hold) {
+        if (Math.hypot(dx, dy) > SLOP_PX) {
+          clearTimeout(press.timer);
+          press.moved = true;
+          ring.hidden = true;
+        }
+        return;
+      }
+      if (hold.stack.length < 2) return;
+      let best = 0, dist = Infinity;
+      if (Math.hypot(dx, dy) > 26) chips.querySelectorAll(".chip").forEach((c) => {
+        const d = Math.hypot(parseFloat(c.style.left) - (press.px + dx), parseFloat(c.style.top) - (press.py + dy));
+        if (d < dist) {
+          dist = d;
+          best = +c.dataset.i;
+        }
+      });
+      if (best !== hold.pick) {
+        hold.pick = best;
+        drawStack();
+        navigator.vibrate?.(6);
+      }
+    }
+    function up(e) {
+      if (!press || e.pointerId !== press.id) return;
+      clearTimeout(press.timer);
+      const p = point(e), was = press, held = hold;
+      press = null;
+      hold = null;
+      ring.hidden = true;
+      chips.hidden = true;
+      chips.replaceChildren();
+      if (e.type === "pointercancel" || was.moved) return;
+      if (held) {
+        const box = held.stack[held.pick];
+        if (box) {
+          last = { p: held.p, at: now(), stack: held.stack, index: held.pick };
+          onPick(held.p, box);
+        } else if (!latest()) onTap(held.p);
+        return;
+      }
+      tap(p);
+    }
+    function tap(p) {
+      const boxes = latest(), stack = boxes ? carsAt(boxes, p) : [];
+      const again = last && now() - last.at < CYCLE_MS && Math.hypot(p.x - last.p.x, p.y - last.p.y) < 14 && stack.length > 1;
+      if (again) {
+        const index = (last.index + 1) % stack.length;
+        last = { p, at: now(), stack, index };
+        onHint("Car " + (index + 1) + " of " + stack.length + ". Tap again to switch.");
+        return onPick(p, stack[index]);
+      }
+      last = { p, at: now(), stack, index: 0 };
+      if (stack.length > 1) onHint(stack.length + " cars here. Tap again to switch, or press and hold to choose.");
+      onTap(p);
+    }
+    video.addEventListener("pointerdown", down);
+    video.addEventListener("pointermove", move);
+    video.addEventListener("pointerup", up);
+    video.addEventListener("pointercancel", up);
+    video.addEventListener("contextmenu", (e) => e.preventDefault());
+    video.addEventListener("click", (e) => {
+      if (e.detail === 0) onTap({ x: W / 2, y: H * 0.56 });
+    });
+    function refused(reason) {
+      if (reason === "ambiguous" && last) last.index = -1;
+      else last = null;
+    }
+    return { render: render2, refused, clear() {
+      wipe();
+      last = null;
+    }, get touching() {
+      return !!press;
+    } };
+  }
+
   // src/app/registration.mjs
   var COLS2 = 15;
   var ROWS2 = 11;
@@ -2388,7 +2626,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     const aligned = register(frame, lock.overlay, lock.template);
     return aligned.score >= MIN_SCORE ? { at, media, w: aligned.box.w } : null;
   }
-  function measuredScale(lock, frame, boxes, at, now2, media) {
+  function measuredScale(lock, frame, boxes, at, now3, media) {
     if (!lock.pose || !lock.template || lock.paused || lock.restoring || lock.pose.at !== lock.latest.at || boxes.length !== 1 || !Number.isFinite(media)) return null;
     const raw = boxes[0], old = lock.latest.box;
     if (raw.kind !== "vehicle" || !(raw.score >= 0.52 && old.score >= 0.52)) return null;
@@ -2399,7 +2637,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     const match = register(frame, lock.overlay, lock.template);
     const current = { at, media, w: match.box.w };
     if (match.score < MIN_SCORE || !smoothScale(lock.poses, lock.pose, current, direction) || !samePosition(match.box, raw) || overlap(match.box, raw) < 0.65 || !matchesBothSides(frame, match.box, lock.template)) return null;
-    return advance({ ...lock, latest: { ...lock.latest, box: match.box } }, frame, boxes, at, now2);
+    return advance({ ...lock, latest: { ...lock.latest, box: match.box } }, frame, boxes, at, now3);
   }
 
   // src/app/tracker.mjs
@@ -2416,32 +2654,32 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       poses: []
     };
   }
-  function expired(lock, now2) {
-    return now2 - lock.latest.at > LOCK_TTL_MS || lock.paused && now2 > lock.until;
+  function expired(lock, now3) {
+    return now3 - lock.latest.at > LOCK_TTL_MS || lock.paused && now3 > lock.until;
   }
-  function verifyFrame(lock, frame, now2, media) {
-    if (!frame || expired(lock, now2)) return { reason: "stale" };
-    if (!lock.template) return checkLive(lock, frame, now2);
+  function verifyFrame(lock, frame, now3, media) {
+    if (!frame || expired(lock, now3)) return { reason: "stale" };
+    if (!lock.template) return checkLive(lock, frame, now3);
     const { box, score } = register(frame, lock.overlay, lock.template);
     if (overlap(box, lock.latest.box) < 0.47 || (lock.paused || lock.restoring) && score < GAP_MATCH)
       return { reason: "changed" };
     if (score < MIN_MATCH) {
-      if (score < 0.66 || !lock.previous || now2 - lock.previousAt > 180 || !checkLive(lock, frame, now2).lock || register(frame, lock.overlay, lock.previous).score < 0.9) return { reason: "changed" };
+      if (score < 0.66 || !lock.previous || now3 - lock.previousAt > 180 || !checkLive(lock, frame, now3).lock || register(frame, lock.overlay, lock.previous).score < 0.9) return { reason: "changed" };
     }
-    if (lock.restoring && !checkLive(lock, frame, now2).lock) return { reason: "changed" };
-    const result = checkLive({ ...lock, latest: { ...lock.latest, box } }, frame, now2);
+    if (lock.restoring && !checkLive(lock, frame, now3).lock) return { reason: "changed" };
+    const result = checkLive({ ...lock, latest: { ...lock.latest, box } }, frame, now3);
     if (!result.lock) return result;
     return { lock: {
       ...lock,
       lastScene: result.lock.lastScene,
       overlay: box,
       restoring: false,
-      poses: recordPose(lock, box, score, now2, media),
+      poses: recordPose(lock, box, score, now3, media),
       previous: makeTemplate(frame, box),
-      previousAt: now2
+      previousAt: now3
     } };
   }
-  function scaleContinuation(capture, frame, boxes, capturedAt, now2) {
+  function scaleContinuation(capture, frame, boxes, capturedAt, now3) {
     if (!capture.template || capture.paused || capture.restoring || boxes.length !== 1 || boxes[0].kind !== "vehicle" || !capture.previous || capture.previousAt > capturedAt || capturedAt - capture.previousAt > 160 || capture.previousAt <= capture.latest.at) return null;
     const raw = boxes[0], old = capture.latest.box;
     const ratio = raw.w / old.w;
@@ -2456,24 +2694,24 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       frame,
       boxes,
       capturedAt,
-      now2
+      now3
     );
   }
-  function updateTrack(lock, frame, boxes, capturedAt, now2, capture = lock, media) {
+  function updateTrack(lock, frame, boxes, capturedAt, now3, capture = lock, media) {
     if (capturedAt <= lock.latest.at || lock.paused && capturedAt <= lock.missedAt) return { ignored: true };
-    if (!frame || now2 < capturedAt || now2 - capturedAt > MAX_AGE_MS) return { reason: "stale" };
-    const crossed = now2 - lock.latest.at > LOCK_TTL_MS;
-    if (lock.paused && expired(lock, now2)) return { reason: "stale" };
-    if (crossed && (boxes.length !== 1 || !lock.template || !lock.previous || capturedAt - lock.latest.at > LOCK_TTL_MS || capturedAt - lock.previousAt > 160 || now2 - lock.previousAt > 650)) return { reason: "stale" };
+    if (!frame || now3 < capturedAt || now3 - capturedAt > MAX_AGE_MS) return { reason: "stale" };
+    const crossed = now3 - lock.latest.at > LOCK_TTL_MS;
+    if (lock.paused && expired(lock, now3)) return { reason: "stale" };
+    if (crossed && (boxes.length !== 1 || !lock.template || !lock.previous || capturedAt - lock.latest.at > LOCK_TTL_MS || capturedAt - lock.previousAt > 160 || now3 - lock.previousAt > 650)) return { reason: "stale" };
     if (!boxes.length) {
       if (!lock.template || lock.paused) return { reason: "empty" };
-      const next = { ...lock, pose: null, poses: [], paused: true, missedAt: capturedAt, until: Math.min(now2 + GAP_MS, lock.latest.at + LOCK_TTL_MS) };
-      if (!verifyFrame(next, frame, now2).lock) return { reason: "changed" };
+      const next = { ...lock, pose: null, poses: [], paused: true, missedAt: capturedAt, until: Math.min(now3 + GAP_MS, lock.latest.at + LOCK_TTL_MS) };
+      if (!verifyFrame(next, frame, now3).lock) return { reason: "changed" };
       return { lock: next };
     }
-    let result = advance(lock, frame, boxes, capturedAt, now2);
+    let result = advance(lock, frame, boxes, capturedAt, now3);
     if (result.reason === "empty" && !crossed && !lock.paused && capture.latest === lock.latest)
-      result = scaleContinuation(capture, frame, boxes, capturedAt, now2) || measuredScale(capture, frame, boxes, capturedAt, now2, media) || result;
+      result = scaleContinuation(capture, frame, boxes, capturedAt, now3) || measuredScale(capture, frame, boxes, capturedAt, now3, media) || result;
     if (!result.lock) return result;
     const raw = result.lock.latest.box;
     if (crossed && (!samePosition(capture.overlay, raw) || register(frame, capture.overlay, lock.template).score < GAP_MATCH)) return { reason: "changed" };
@@ -2895,7 +3133,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     edge: "Tap nearer the middle of the car.",
     empty: "No single vehicle detected. Try another angle.",
     small: "Car too small for a reliable crop. Frame more of the body.",
-    ambiguous: "Two cars overlap. Tap a clear view of one vehicle.",
+    ambiguous: "Two cars overlap here. Press and hold on them to choose one.",
     person: "A person is in the crop. Wait for a clear view.",
     flat: "Too little visible detail. Try a clearer view.",
     changed: "The target changed. Hold steady and tap again.",
@@ -2905,7 +3143,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     duplicate: "That view is too similar. Shift slightly and try again.",
     quality: "Could not prepare a clear, bounded JPEG."
   };
-  var now = () => performance.now();
+  var now2 = () => performance.now();
   var VIN_GAP_MS = 6e3;
   function textDetail(frame) {
     let edges = 0, n = 0;
@@ -2925,6 +3163,16 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     let selected = null, active = null, pendingVin = null;
     let armed = false, aimSample = null, aimStarted = 0, frames = null;
     let lastAimMediaTime = -1, waitingForPicture = false;
+    let scout = null;
+    const SCOUT_MS = 1200;
+    const picker = createPicker({
+      video,
+      layer: el("outlines"),
+      latest: () => scout && now2() - scout.at < SCOUT_MS ? scout.boxes : null,
+      onTap: (point) => void select(point),
+      onPick: (point, box) => void select(point, { pick: box }),
+      onHint: (message) => status(message)
+    });
     let vinReader = null, vinSeen = null, vinLast = -Infinity, vinOff = false, vinBusy = false;
     function redraw(force = true) {
       if (!active || active.searching) return;
@@ -3017,8 +3265,9 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       status(note);
     }
     function reject(reason, choices) {
-      const message = reason === "ambiguous" && choices ? "Two cars overlap at your tap. Tap the middle of the one you want." : noUpload[reason] || noUpload.changed;
+      const message = reason === "ambiguous" && choices ? "Two cars overlap at your tap. Press and hold to choose one." : noUpload[reason] || noUpload.changed;
       invalidate();
+      picker.refused(reason);
       if (choices) showChoices(choices);
       stage(reason);
       status(message + " No frame sent.");
@@ -3031,7 +3280,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         return;
       }
       if (!model || !mode?.origin || !el("hands-free").checked || !budget.automatic || active || selected || pendingVin || document.hidden) return;
-      aimStarted = now();
+      aimStarted = now2();
       armed = true;
       aimSample = null;
       updateControls();
@@ -3045,7 +3294,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         release(lossMessage(first.reason), false, first.reason, first.checkMs ?? checkMs);
         return;
       }
-      subject.searching = { since: now(), reason, checkMs, box: subject.lock.latest.box };
+      subject.searching = { since: now2(), reason, checkMs, box: subject.lock.latest.box };
       card.clear();
       pricing.detach(true);
       clearActive();
@@ -3110,7 +3359,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         release("Camera paused. Tag cleared.", false, "stall");
     }
     function presented(metadata) {
-      frames?.presented(now(), metadata);
+      frames?.presented(now2(), metadata);
       guard();
       if (waitingForPicture) {
         waitingForPicture = false;
@@ -3119,7 +3368,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     }
     function guard(strict = false) {
       if (!model) return;
-      const t = now();
+      const t = now2();
       if (armed && t - aimStarted > 15e3) {
         disarm();
         status("Hands-free expired. No frame sent.");
@@ -3164,11 +3413,12 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         waitingForPicture = true;
         return;
       }
-      const subject = active, intent = sequence, started = now();
+      const subject = active, intent = sequence, started = now2();
       let source;
       const live = () => id === session && intent === sequence && active === subject && !!model && !document.hidden;
       try {
-        if (!ready(video) || video.paused || !subject && !armed && !vinWanted()) return;
+        if (!ready(video) || video.paused) return;
+        if (!subject && !armed && picker.touching && !vinWanted()) return;
         if (subject) {
           if (video.currentTime <= subject.lastMediaTime) return;
           subject.lastMediaTime = video.currentTime;
@@ -3176,7 +3426,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
           if (video.currentTime <= lastAimMediaTime) return;
           lastAimMediaTime = video.currentTime;
         }
-        const at = now();
+        const at = now2();
         const capture = subject?.lock;
         const detailed = !!subject?.focusTap;
         const sameSampling = detailed || !!(subject && model.background);
@@ -3184,14 +3434,16 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         if (!source) return;
         let boxes = await detect(model, source, sameSampling, live);
         if (!live() || !boxes) return;
-        if (detailed && canFocus(boxes, true, now() - at)) {
+        scout = { boxes, at: now2() };
+        picker.render(boxes, subject && !subject.searching ? subject.lock.overlay : null);
+        if (detailed && canFocus(boxes, true, now2() - at)) {
           const prior = capture.latest.box;
           const point = followTap(subject.focusTap, prior);
           const result = await focused(model, source, point, live, at, prior);
           if (!live()) return;
           if (result.box) boxes = [result.box];
           else if (result.reason !== "empty") {
-            release(lossMessage(result.reason), false, result.reason, now() - at);
+            release(lossMessage(result.reason), false, result.reason, now2() - at);
             return;
           }
         }
@@ -3199,9 +3451,9 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         if (subject?.searching) {
           const found = reacquire(subject, frame, boxes, at);
           if (found?.lock) resume(subject, found.lock);
-          else if (found?.other || now() - subject.searching.since > SEARCH_MS) lose(subject, subject.searching.reason);
+          else if (found?.other || now2() - subject.searching.since > SEARCH_MS) lose(subject, subject.searching.reason);
         } else if (subject) {
-          const finished = now();
+          const finished = now2();
           const next = updateTrack(subject.lock, frame, boxes, at, finished, capture, subject.lastMediaTime);
           if (next.ignored) return;
           if (!next.lock) {
@@ -3218,7 +3470,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         } else if (!armed) {
           vinCheck(frame, boxes, at);
         } else if (armed) {
-          aimSample = aim(aimSample, frame, boxes, at, now());
+          aimSample = aim(aimSample, frame, boxes, at, now2());
           updateControls();
           if (aimSample?.ready) void select(RETICLE, { automatic: aimSample });
         }
@@ -3227,7 +3479,8 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       } finally {
         if (source) source.width = 0;
         if (id === session && model) {
-          const delay2 = Math.max(40, Math.min(165, 252 - (now() - started)));
+          const idle = !active && !armed && !selected;
+          const delay2 = idle ? 320 : Math.max(40, Math.min(165, 252 - (now2() - started)));
           timer = setTimeout(() => track(id), delay2);
         }
       }
@@ -3277,7 +3530,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     const AUTO_SECOND_SHIFT = 5, AUTO_SECOND_RESERVE = 4;
     function autoSecond(subject) {
       const car = subject.car;
-      if (!el("auto-second").checked || !car || car.source !== "camera" || car.views !== 1 || subject.autoSecond || selected || !mode?.origin || subject.lock.paused || subject.searching || subject.waiting || ID_LIMIT - budget.used <= AUTO_SECOND_RESERVE || !budget.available || now() - (subject.shownAt || 0) < 1200) return;
+      if (!el("auto-second").checked || !car || car.source !== "camera" || car.views !== 1 || subject.autoSecond || selected || !mode?.origin || subject.lock.paused || subject.searching || subject.waiting || ID_LIMIT - budget.used <= AUTO_SECOND_RESERVE || !budget.available || now2() - (subject.shownAt || 0) < 1200) return;
       const look = subject.lock.latest.look;
       if (!look || residual(subject.lock.origin.luma, look.luma) < AUTO_SECOND_SHIFT) return;
       subject.autoSecond = true;
@@ -3285,7 +3538,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     }
     function begin(detector) {
       model = detector;
-      frames = frameClock(video, now());
+      frames = frameClock(video, now2());
       status(mode?.origin ? "Live ID ready. Tap inside one car." : mode?.demo ? "Tap a car for a simulated label." : "Local tracking ready. Tap the car to track. Use ID setup for a name.");
       updateControls();
       void track(++session);
@@ -3295,6 +3548,8 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       waitingForPicture = false;
       model = null;
       frames = null;
+      scout = null;
+      picker.clear();
       session++;
       invalidate();
     }
@@ -3308,7 +3563,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     }
     function display(car, message) {
       active.car = car;
-      active.shownAt = now();
+      active.shownAt = now2();
       active.pair = null;
       displayIdentity(car);
       pricing.attach(car);
@@ -3345,17 +3600,17 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       display(car, advice);
       historyEntry(labelFor(car), note + " " + (car.years ? (car.agreed ? "Two-view range " : "Guessed range ") + yearText(car.years) + "?" : "Year unconfirmed."));
     }
-    async function select(point, { automatic = null, second = null, automaticSecond = false } = {}) {
+    async function select(point, { automatic = null, second = null, automaticSecond = false, pick = null } = {}) {
       if (!model || !ready(video) || video.paused || document.hidden) {
         if (armed) disarm();
         const failed = !model && document.documentElement.dataset.detector === "failed";
-        startReceipt(mode?.origin ? "live" : mode?.demo ? "demo" : "local", "tap", now());
+        startReceipt(mode?.origin ? "live" : mode?.demo ? "demo" : "local", "tap", now2());
         stage(failed ? "unavailable" : "wait");
         status(failed ? "Detector unavailable. Restart the camera. No frame sent." : "Wait for Ready, then tap again. No frame sent.");
         return;
       }
       if (model.closed) {
-        startReceipt(mode?.origin ? "live" : mode?.demo ? "demo" : "local", "tap", now());
+        startReceipt(mode?.origin ? "live" : mode?.demo ? "demo" : "local", "tap", now2());
         reject("unavailable");
         return;
       }
@@ -3368,7 +3623,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       const ticket = selected = { controller: new AbortController(), posted: false, usingVin: !!vin2 };
       const serial = sequence;
       const valid = () => sequence === serial && selected === ticket && !!model && current === mode && !document.hidden;
-      const at = now();
+      const at = now2();
       let source, memo = null;
       startReceipt(vin2 ? "manual" : current?.origin ? "live" : current?.demo ? "demo" : "local", auto ? "auto" : second ? "second" : "tap", at);
       try {
@@ -3380,9 +3635,13 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         updateControls();
         const boxes = await detect(model, source, true, valid);
         if (!valid()) return;
-        if (!boxes || now() - at > MAX_AGE_MS) return reject("stale");
-        let chosen = selectAt(boxes, point, auto);
-        if (canFocus(boxes, !auto, now() - at)) {
+        if (!boxes || now2() - at > MAX_AGE_MS) return reject("stale");
+        let chosen = pick ? pickBox(boxes, pick) : null;
+        if (!chosen || chosen.reason === "empty") {
+          pick = null;
+          chosen = selectAt(boxes, point, auto);
+        }
+        if (!pick && canFocus(boxes, !auto, now2() - at)) {
           stage("focus");
           chosen = await focused(model, source, point, valid, at);
           if (!valid()) return;
@@ -3406,14 +3665,14 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
           duplicate = residual(second.lock.origin.luma, obs.look.luma) < 2.5;
         }
         const after = model.background ? -Infinity : at;
-        while (valid() && !frames?.fresh(now(), after) && now() - at < MAX_AGE_MS)
+        while (valid() && !frames?.fresh(now2(), after) && now2() - at < MAX_AGE_MS)
           await new Promise((resolve) => setTimeout(resolve, 16));
         if (!valid()) return;
-        if (!frames?.fresh(now(), after) || now() - at > MAX_AGE_MS) return reject("stale");
+        if (!frames?.fresh(now2(), after) || now2() - at > MAX_AGE_MS) return reject("stale");
         const liveFrame = sample(video);
-        const raw = checkLive(startTrack(obs, selectionFrame, mediaTime), liveFrame, now());
+        const raw = checkLive(startTrack(obs, selectionFrame, mediaTime), liveFrame, now2());
         if (!raw.lock) return reject("changed");
-        const verified = verifyFrame(raw.lock, liveFrame, now(), video.currentTime);
+        const verified = verifyFrame(raw.lock, liveFrame, now2(), video.currentTime);
         if (!verified.lock) return reject("changed");
         active = {
           lock: verified.lock,
@@ -3471,12 +3730,12 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         source.width = 0;
         source = null;
         if (!image) return reject("quality");
-        while (valid() && active && !active.lock.paused && now() - at < 320)
+        while (valid() && active && !active.lock.paused && now2() - at < 320)
           await new Promise((resolve) => setTimeout(resolve, 40));
         if (!valid()) return;
         guard(true);
         if (!valid() || !active || active.lock.paused) return;
-        if (now() - at > MAX_AGE_MS) return reject("stale");
+        if (now2() - at > MAX_AGE_MS) return reject("stale");
         if (!budget.reserve(auto)) return reject("stale");
         showBudget(budget);
         ticket.posted = true;
@@ -3503,17 +3762,17 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         if (ticket.controller.signal.aborted) throw new DOMException("Timed out", "AbortError");
         ticket.posted = false;
         if (active.searching) {
-          active.held = { result, second, shape, elapsed: now() - at };
+          active.held = { result, second, shape, elapsed: now2() - at };
           keep(true);
           return;
         }
-        applyResult(result, second, shape, now() - at);
+        applyResult(result, second, shape, now2() - at);
         keep(true);
       } catch (err) {
         if (memo && !second) garage.resolve(memo, null, true);
         if (!valid()) return;
         if (!ticket.posted) {
-          reject(model?.closed ? "unavailable" : now() - at > MAX_AGE_MS ? "stale" : "error");
+          reject(model?.closed ? "unavailable" : now2() - at > MAX_AGE_MS ? "stale" : "error");
           return;
         }
         if (err.status === 429) budget.paused = true;
@@ -3535,11 +3794,13 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         }
       }
     }
-    video.addEventListener("click", (event) => void select(toPreview(event, video.getBoundingClientRect())));
     el("second").addEventListener("click", () => {
       if (active) void select(center(active.lock.latest.box), { second: active });
     });
-    el("release").addEventListener("click", () => release(void 0, true));
+    el("release").addEventListener("click", () => {
+      picker.refused(null);
+      release(void 0, true);
+    });
     el("clear-scan").addEventListener("click", () => {
       release("Scan history cleared.", true);
       eraseHistory();
