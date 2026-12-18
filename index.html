@@ -216,6 +216,20 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
 #choices div {position:absolute; border:2px dashed #ffb020; border-radius:6px; box-shadow:0 0 0 1px #0008}
 #scans-left {margin:2px 0 0; font-size:12px; color:var(--dim)}
 #scans-left:empty {display:none}
+#garage {margin:8px 0}
+#garage h2 {font-size:13px; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); margin:4px 2px 6px}
+#garage-list {display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; scroll-snap-type:x proximity}
+.garage-card {flex:0 0 132px; display:flex; flex-direction:column; align-items:flex-start; gap:3px; padding:6px; text-align:left; scroll-snap-align:start; background:var(--panel)}
+.garage-card[aria-expanded=true] {border-color:var(--accent)}
+.garage-card img {width:100%; height:72px; object-fit:cover; border-radius:6px; background:#000}
+.garage-card strong {font-size:13px; line-height:1.2}
+.garage-card span {font-size:11px; color:var(--dim)}
+#garage-detail {margin-top:6px; padding:9px 12px; background:var(--panel); border-radius:12px}
+#garage-detail dl {margin:0; display:grid; gap:4px}
+#garage-detail dl div {display:flex; justify-content:space-between; gap:12px; font-size:14px}
+#garage-detail dt {color:var(--dim)}
+#garage-detail dd {margin:0; text-align:right}
+#garage-detail .fine {color:#a8b8c5; font-size:12px; margin:8px 0 0}
 </style>
 </head>
 <body>
@@ -263,6 +277,11 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       <button id="capture" type="button" disabled>Save frame</button>
     </div>
     <button id="one-scan" type="button" hidden>Arm one hands-free scan</button>
+    <section id="garage" hidden aria-label="Scanned cars">
+      <h2>Scanned cars</h2>
+      <div id="garage-list"></div>
+      <div id="garage-detail" hidden></div>
+    </section>
   </div>
   <details id="scan-info">
     <summary>Scan details · last attempt</summary>
@@ -280,7 +299,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     <p>This record belongs to a previous capture. It does not follow the camera.</p>
     <strong id="scan-result"></strong>
     <p id="scan-note"></p>
-    <p>Scan history keeps text only. Save frame is separate and optional.</p>
+    <p>Scanned cars keep a small picture on this page until you clear history or reload. Save frame is separate and optional.</p>
     <button id="clear-scan" type="button">Clear history</button>
   </details>
   <details id="live-setup">
@@ -290,11 +309,15 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     <input id="worker" type="url" placeholder="https://…workers.dev" autocapitalize="none" spellcheck="false" autocomplete="off">
     <label for="access">HUD access code</label>
     <input id="access" type="password" maxlength="256" autocomplete="off">
-    <p>Only the Worker address is remembered. Use the access code for this HUD.</p>
+    <p>The Worker address and access code are remembered on this device only.</p>
     <label class="option"><input id="shape-test" type="checkbox" autocomplete="off"> Shape-only test</label>
     <p>Requires a reported body feature. A model can still misidentify a vehicle.</p>
     <label class="option"><input id="hands-free" type="checkbox" autocomplete="off"> Allow hands-free arming</label>
-    <p>Press Arm for one stable target. It disarms after one attempt or 15 seconds. Limit of 6 hands-free and 12 total image requests per page session.</p>
+    <p>Press Arm for one stable target. It disarms after one attempt or 15 seconds. Limit of 6 hands-free and 20 total image requests per page session.</p>
+    <label class="option"><input id="remember-cars" type="checkbox" checked autocomplete="off"> Remember scanned cars</label>
+    <p>Pointing back at a car scanned on this page reuses its answer instead of spending a scan. Second view always asks again.</p>
+    <label class="option"><input id="auto-second" type="checkbox" checked autocomplete="off"> Automatic second view</label>
+    <p>After an answer, one extra scan is taken when you move to a new angle of the same car, while more than 4 scans remain.</p>
     <div class="actions"><button id="enable-vision" type="button" class="primary">Enable Live ID</button><button id="disable-vision" type="button">Turn off ID</button></div>
     <button id="demo-vision" type="button">Try simulated ID</button>
     <p id="vision-status" role="status">Live ID is off. No camera uploads.</p>
@@ -736,7 +759,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
   function detectionBoxes(items, width, height, threshold) {
     const boxes = [];
     for (const item of items) {
-      if (!["car", "bus", "truck", "person"].includes(item?.class) || !Array.isArray(item.bbox) || item.bbox.length !== 4 || !item.bbox.every(Number.isFinite) || !Number.isFinite(item.score) || item.score < threshold || item.score > 1) continue;
+      if (!["car", "bus", "truck"].includes(item?.class) || !Array.isArray(item.bbox) || item.bbox.length !== 4 || !item.bbox.every(Number.isFinite) || !Number.isFinite(item.score) || item.score < threshold || item.score > 1) continue;
       const [x, y, w, h] = item.bbox;
       const left = clamp(x * W / width, 0, W), top = clamp(y * H / height, 0, H);
       const right = clamp((x + w) * W / width, 0, W), bottom = clamp((y + h) * H / height, 0, H);
@@ -854,16 +877,17 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     if (!v || v.length > limit || blank.test(v) || privateInfo.test(v)) return null;
     return v;
   }
+  var UNIT = (u) => /^m/i.test(u || "") ? 1e6 : /^k/i.test(u || "") ? 1e3 : 1;
   function ballpark(raw) {
     let lo, hi;
     if (Array.isArray(raw)) [lo, hi] = raw.map(Number);
     else {
-      const m = String(raw ?? "").replace(/,/g, "").match(/\$?\s*(\d+(?:\.\d+)?)\s*(k)?\s*(?:-|–|—|to)\s*\$?\s*(\d+(?:\.\d+)?)\s*(k)?/i);
+      const m = String(raw ?? "").replace(/,/g, "").match(/\$?\s*(\d+(?:\.\d+)?)\s*(k|m(?:illion)?)?\s*(?:-|–|—|to)\s*\$?\s*(\d+(?:\.\d+)?)\s*(k|m(?:illion)?)?/i);
       if (!m) return null;
-      lo = Number(m[1]) * (m[2] || m[4] && Number(m[1]) < 1e3 ? 1e3 : 1);
-      hi = Number(m[3]) * (m[4] ? 1e3 : 1);
+      lo = Number(m[1]) * (m[2] ? UNIT(m[2]) : m[4] && Number(m[1]) < 1e3 ? UNIT(m[4]) : 1);
+      hi = Number(m[3]) * UNIT(m[4]);
     }
-    if (!Number.isFinite(lo) || !Number.isFinite(hi) || lo < 300 || hi > 2e6 || hi <= lo || hi > lo * 4) return null;
+    if (!Number.isFinite(lo) || !Number.isFinite(hi) || lo < 200 || hi > 1e8 || hi <= lo || hi > lo * 6) return null;
     return { value_low: Math.round(lo / 100) * 100, value_high: Math.round(hi / 100) * 100 };
   }
   function validVin(vin2) {
@@ -1611,7 +1635,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     el("release").hidden = false;
     el("second").disabled = !(car?.source === "camera" && car.views === 1);
   }
-  var short = (n) => "$" + (n >= 1e3 ? Math.round(n / 1e3) + "k" : n);
+  var short = (n) => "$" + (n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : n);
   function displayRange(range) {
     const summary = range ? "Rough ask " + usd(range.low) + "–" + usd(range.high) : "No asking range yet";
     text("quick-worth", summary);
@@ -2744,6 +2768,125 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     } };
   }
 
+  // src/app/garage.mjs
+  var KEEP_MS = 15 * 60 * 1e3;
+  var MAX = 24;
+  var DETAILS2 = [
+    ["trim", "Trim"],
+    ["body", "Body"],
+    ["engine", "Engine"],
+    ["power", "Power"],
+    ["drive", "Drivetrain"],
+    ["transmission", "Transmission"],
+    ["accel", "0–60 mph"]
+  ];
+  var short2 = (n) => "$" + (n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : n);
+  function node2(type, label, cls) {
+    const n = document.createElement(type);
+    if (label != null) n.textContent = label;
+    if (cls) n.className = cls;
+    return n;
+  }
+  function worthText(car) {
+    return car?.value ? short2(car.value.value_low) + "–" + short2(car.value.value_high) + " ?" : "Worth unknown";
+  }
+  function createGarage({ onResolved } = {}) {
+    const cars = [];
+    const drop = (e) => {
+      if (e?.thumb) URL.revokeObjectURL(e.thumb);
+    };
+    let serial = 0, openId = null;
+    function render2() {
+      const shown = cars.filter((e) => e.car || e.pending);
+      el("garage").hidden = !shown.length;
+      el("garage-list").replaceChildren(...shown.map((e) => {
+        const b = node2("button", null, "garage-card");
+        b.type = "button";
+        b.dataset.id = e.id;
+        b.setAttribute("aria-expanded", String(openId === e.id));
+        if (e.thumb) {
+          const img = node2("img");
+          img.src = e.thumb;
+          img.alt = "";
+          b.append(img);
+        }
+        b.append(
+          node2("strong", e.car ? labelFor(e.car) : "Identifying…"),
+          node2("span", e.car ? (e.car.years ? yearText(e.car.years) + "?" : "Year ?") + " · " + worthText(e.car) : "Reply on its way")
+        );
+        b.addEventListener("click", () => {
+          openId = openId === e.id ? null : e.id;
+          render2();
+        });
+        return b;
+      }));
+      const open = shown.find((e) => e.id === openId && e.car);
+      const panel = el("garage-detail");
+      panel.hidden = !open;
+      panel.replaceChildren();
+      if (!open) return;
+      const car = open.car, list = node2("dl");
+      const rows2 = [
+        ["Model", labelFor(car)],
+        ["Years", car.years ? yearText(car.years) + "?" : "Unconfirmed"],
+        ["Worth", worthText(car)]
+      ];
+      for (const [k, label] of DETAILS2) {
+        const v = k === "trim" ? car.trim : car.details?.[k];
+        if (v) rows2.push([label, v + "?"]);
+      }
+      rows2.push(["Views", car.views === 2 ? "Two views" : "One view"]);
+      for (const [label, value] of rows2) {
+        const row = node2("div");
+        row.append(node2("dt", label), node2("dd", value));
+        list.append(row);
+      }
+      panel.append(list, node2("p", "AI guesses from the camera. A VIN scan gives official data.", "fine"));
+    }
+    return {
+      // A sent scan gets an entry at once, so its reply is kept even if the lock ends.
+      // The picture is kept as a page-local blob, never copied into the page text.
+      add(look, image) {
+        const e = { id: ++serial, look, thumb: null, at: performance.now(), car: null, pending: true };
+        cars.unshift(e);
+        if (cars.length > MAX) drop(cars.pop());
+        render2();
+        if (image) fetch(image).then((r) => r.blob()).then((b) => {
+          if (!cars.includes(e)) return;
+          e.thumb = URL.createObjectURL(b);
+          render2();
+        }).catch(() => {
+        });
+        return e;
+      },
+      resolve(e, car, quiet = false) {
+        if (!e) return;
+        e.pending = false;
+        if (car) {
+          e.car = car;
+          e.at = performance.now();
+        }
+        const i = cars.indexOf(e);
+        if (!e.car && i >= 0) drop(cars.splice(i, 1)[0]);
+        render2();
+        if (!quiet) onResolved?.(e);
+      },
+      // Same car, same rough angle, recently: strict appearance match only.
+      find(look, t = performance.now()) {
+        return cars.find((e) => t - e.at < KEEP_MS && (e.pending || e.car) && similar(e.look, look, true)) || null;
+      },
+      clear() {
+        cars.forEach(drop);
+        cars.length = 0;
+        openId = null;
+        render2();
+      },
+      get size() {
+        return cars.filter((e) => e.car).length;
+      }
+    };
+  }
+
   // src/app/scanner.mjs
   var noUpload = {
     miss: "Car detected outside your tap. Tap the middle of the body.",
@@ -2820,6 +2963,25 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         }
       }
     });
+    const garage = createGarage({ onResolved(e) {
+      if (!active || active.memo !== e || active.car || active.searching || active.waiting) return;
+      if (e.car) {
+        stage("result");
+        display(e.car, "Identified. No extra scan used.");
+      } else {
+        displayIdentity(null);
+        redraw();
+        card.refresh();
+        status("No reliable match for this car. Tap it again for a new scan.");
+      }
+    } });
+    const pendingFor = (subject) => !!subject && (subject.memo?.pending || !!selected?.posted && selected.subject === subject);
+    function showPending(message) {
+      stage("pending");
+      displayIdentity(null, "Identifying…");
+      redraw();
+      status(message);
+    }
     function updateControls() {
       const canArm = model && mode?.origin && el("hands-free").checked && !pendingVin && !active && !selected && budget.automatic;
       el("one-scan").hidden = !canArm;
@@ -2833,10 +2995,12 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       lastAimMediaTime = -1;
       updateControls();
     }
-    function invalidate() {
+    function invalidate(abort = false) {
       sequence++;
-      if (selected?.posted || active?.held) historyEntry("Canceled", "The active lock ended before the reply.");
-      selected?.controller.abort();
+      if (selected?.posted) historyEntry("Reply on its way", "The lock ended before the reply. It will be kept under Scanned cars.");
+      else if (active?.held && active.memo?.car)
+        historyEntry(labelFor(active.memo.car), "Reply arrived after the lock ended. Saved under Scanned cars.");
+      if (abort || !selected?.posted) selected?.controller.abort();
       card.clear();
       selected = active = null;
       pendingVin = null;
@@ -2919,6 +3083,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       subject.held = null;
       if (held) applyResult(held.result, held.second, held.shape, held.elapsed);
       else if (subject.car) display(subject.car, "Same car confirmed again.");
+      else if (pendingFor(subject)) showPending("Same car found. Still identifying…");
       else {
         displayIdentity(null);
         redraw();
@@ -2982,6 +3147,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
           active.waiting = false;
           stage(active.car?.source === "demo" ? "demo" : active.car?.source === "vin" ? "vin" : active.car ? "result" : mode?.origin ? "local" : "locked");
           if (active.car) display(active.car, "Same car confirmed again.");
+          else if (pendingFor(active)) showPending("Same car found. Still identifying…");
           else {
             displayIdentity(null);
             status(mode?.origin ? "Tracking resumed. Tap to request a fresh ID." : "Tracking resumed.");
@@ -3048,6 +3214,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
           }
           subject.lock = next.lock;
           guard();
+          if (active === subject) autoSecond(subject);
         } else if (!armed) {
           vinCheck(frame, boxes, at);
         } else if (armed) {
@@ -3107,6 +3274,15 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         vinBusy = false;
       }
     }
+    const AUTO_SECOND_SHIFT = 5, AUTO_SECOND_RESERVE = 4;
+    function autoSecond(subject) {
+      const car = subject.car;
+      if (!el("auto-second").checked || !car || car.source !== "camera" || car.views !== 1 || subject.autoSecond || selected || !mode?.origin || subject.lock.paused || subject.searching || subject.waiting || ID_LIMIT - budget.used <= AUTO_SECOND_RESERVE || !budget.available || now() - (subject.shownAt || 0) < 1200) return;
+      const look = subject.lock.latest.look;
+      if (!look || residual(subject.lock.origin.luma, look.luma) < AUTO_SECOND_SHIFT) return;
+      subject.autoSecond = true;
+      void select(center(subject.lock.latest.box), { second: subject, automaticSecond: true });
+    }
     function begin(detector) {
       model = detector;
       frames = frameClock(video, now());
@@ -3132,6 +3308,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     }
     function display(car, message) {
       active.car = car;
+      active.shownAt = now();
       active.pair = null;
       displayIdentity(car);
       pricing.attach(car);
@@ -3168,7 +3345,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       display(car, advice);
       historyEntry(labelFor(car), note + " " + (car.years ? (car.agreed ? "Two-view range " : "Guessed range ") + yearText(car.years) + "?" : "Year unconfirmed."));
     }
-    async function select(point, { automatic = null, second = null } = {}) {
+    async function select(point, { automatic = null, second = null, automaticSecond = false } = {}) {
       if (!model || !ready(video) || video.paused || document.hidden) {
         if (armed) disarm();
         const failed = !model && document.documentElement.dataset.detector === "failed";
@@ -3192,7 +3369,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       const serial = sequence;
       const valid = () => sequence === serial && selected === ticket && !!model && current === mode && !document.hidden;
       const at = now();
-      let source;
+      let source, memo = null;
       startReceipt(vin2 ? "manual" : current?.origin ? "live" : current?.demo ? "demo" : "local", auto ? "auto" : second ? "second" : "tap", at);
       try {
         const mediaTime = video.currentTime;
@@ -3242,8 +3419,11 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
           lock: verified.lock,
           car: null,
           lastMediaTime: mediaTime,
-          focusTap: chosen.focused ? relativeTap(point, obs.box) : null
+          focusTap: chosen.focused ? relativeTap(point, obs.box) : null,
+          memo: second?.memo || null,
+          autoSecond: !!second
         };
+        ticket.subject = active;
         stage("stable");
         if (duplicate) {
           stage("duplicate");
@@ -3268,6 +3448,16 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
           historyEntry("Demo Sedan", "Simulated result. No frame sent.");
           return;
         }
+        const known = !second && el("remember-cars").checked && garage.find(obs.look);
+        if (known) {
+          active.memo = known;
+          if (known.car) {
+            stage("result");
+            display(known.car, "Remembered from an earlier scan. No scan used." + (known.car.views === 1 ? " Second view asks again." : ""));
+            historyEntry(labelFor(known.car), "Remembered. No scan used.");
+          } else showPending("This car's reply is still on its way. No new scan.");
+          return;
+        }
         if (!budget.available || auto && !budget.automatic) {
           stage("limit");
           status("App scan cap reached: " + budget.used + " of " + ID_LIMIT + " scans used on this page. Reload the page to reset. This is the app's own limit, not Cloudflare.");
@@ -3281,29 +3471,46 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         source.width = 0;
         source = null;
         if (!image) return reject("quality");
+        while (valid() && active && !active.lock.paused && now() - at < 320)
+          await new Promise((resolve) => setTimeout(resolve, 40));
+        if (!valid()) return;
         guard(true);
         if (!valid() || !active || active.lock.paused) return;
         if (now() - at > MAX_AGE_MS) return reject("stale");
         if (!budget.reserve(auto)) return reject("stale");
         showBudget(budget);
         ticket.posted = true;
+        memo = second ? second.memo || null : garage.add(obs.look, image);
+        active.memo = memo;
         historyEntry("Checking…", "One frame from this lock.");
         stage("pending");
         displayIdentity(null, "Identifying…");
         redraw();
-        status("Requesting ID for one crop. Hold the same car in view.");
+        status(automaticSecond ? "New angle. Taking the second view automatically…" : "Requesting ID for one crop. Hold the same car in view.");
         const result = await identify(current, image, shape, ticket.controller);
-        if (!valid()) return;
+        const found = cameraEvidence(second?.car, result, shape);
+        const keep = (quiet) => garage.resolve(memo, found, quiet);
+        if (!valid()) {
+          keep(false);
+          if (found && memo) historyEntry(labelFor(found), "Reply arrived after the lock ended. Saved under Scanned cars.");
+          return;
+        }
         guard(true);
-        if (!valid() || !active || active.lock.paused && !active.searching) return;
+        if (!valid() || !active || active.lock.paused && !active.searching) {
+          keep(false);
+          return;
+        }
         if (ticket.controller.signal.aborted) throw new DOMException("Timed out", "AbortError");
         ticket.posted = false;
         if (active.searching) {
           active.held = { result, second, shape, elapsed: now() - at };
+          keep(true);
           return;
         }
         applyResult(result, second, shape, now() - at);
+        keep(true);
       } catch (err) {
+        if (memo && !second) garage.resolve(memo, null, true);
         if (!valid()) return;
         if (!ticket.posted) {
           reject(model?.closed ? "unavailable" : now() - at > MAX_AGE_MS ? "stale" : "error");
@@ -3337,6 +3544,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       release("Scan history cleared.", true);
       eraseHistory();
       clearReceipt();
+      garage.clear();
     });
     window.addEventListener("resize", redraw);
     return {
@@ -3367,8 +3575,10 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       },
       clear() {
         mode = null;
+        invalidate(true);
         end();
         pricing.clear();
+        garage.clear();
         eraseHistory();
         clearReceipt();
       }
