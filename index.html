@@ -834,7 +834,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
   // src/shared/identity.mjs
   var MAX_IMAGE = 27e4;
   var VALID_ZIP = /^\d{5}$/;
-  var ID_LIMIT = 12;
+  var ID_LIMIT = 20;
   var AUTO_LIMIT = 6;
   var unknown = /^(?:(?:unknown|undefined|unidentified|uncertain|unreadable|generic|other|no match)(?:\s+.*)?|null|none|n\/?a|not .+|car|truck|vehicle|sedan|suv|pickup|van|bus|coupe|hatchback|[?]+)[.!]?$/i;
   var privateInfo = /\b(?:person|name|owner|driver|phone|plate|licen[cs]e|vin|registration|address|email|password|access code|serial|contact)\b|\b[A-HJ-NPR-Z0-9]{17}\b|\d{6,}/i;
@@ -1648,8 +1648,8 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     }, 2600);
   }
   function showBudget(budget, live = true) {
-    const left = Math.max(0, 12 - budget.used);
-    text("scans-left", live ? left ? left + " of 12 ID scans left on this page" : "App cap reached · reload the page for 12 more" : "");
+    const left = Math.max(0, ID_LIMIT - budget.used);
+    text("scans-left", live ? left ? left + " of " + ID_LIMIT + " ID scans left on this page" : "App cap reached · reload the page for " + ID_LIMIT + " more" : "");
   }
   function historyEntry(label, note) {
     el("last-scan").hidden = false;
@@ -3270,7 +3270,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         }
         if (!budget.available || auto && !budget.automatic) {
           stage("limit");
-          status("App scan cap reached: " + budget.used + " of 12 scans used on this page. Reload the page to reset. This is the app's own limit, not Cloudflare.");
+          status("App scan cap reached: " + budget.used + " of " + ID_LIMIT + " scans used on this page. Reload the page to reset. This is the app's own limit, not Cloudflare.");
           historyEntry("Limit reached", "No frame sent.");
           return;
         }
