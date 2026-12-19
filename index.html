@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-KLeZGCwbGjL8RDgmRUyKd019CqiHHXvM+Jfrng8qxN4=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.24.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-45t6slHznxyLK042p6tvLmg05Tm5b7965IzooVuxoAc=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.25.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -398,6 +398,12 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
   #scene {display:grid; grid-template-columns:min(40%,calc((100svh - 80px)*.8)) 1fr; gap:4px 16px; align-items:center}
   #screen {grid-row:1 / 4; width:100%}
 }
+/* iPhone haptics: invisible switches that your finger actually toggles (see haptics.mjs). */
+input.hx,input.hx-pad {position:absolute; inset:0; width:100%; height:100%; min-height:0; margin:0; padding:0; opacity:0; border:0; cursor:pointer}
+.hx {z-index:1; border-radius:inherit}
+.hx-pad {touch-action:none; -webkit-touch-callout:none; -webkit-user-select:none; user-select:none}
+button:disabled > .hx, [data-haptics="off"] .hx {display:none}
+[data-haptics="off"] .hx-pad {opacity:0}
 @media (prefers-reduced-motion:reduce) {
   /* decorative loops stop; the hold ring still fills, since it answers the finger */
   #live-toggle::before,#hud *,#hud::before,#hud *::before,#hud *::after,#vin-hud::after,.tier,#tag-tier,#hold-ring.held {animation:none !important}
@@ -411,7 +417,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.24.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.25.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -496,7 +502,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     <input id="access" type="password" maxlength="256" autocomplete="off">
     <p>The Worker address and access code are remembered on this device only.</p>
     <label class="option"><input id="haptics" type="checkbox" checked autocomplete="off"> Haptics</label>
-    <p>Feel what the HUD is doing without looking: a click-by-click wind-up when you press and hold, a ka-chunk on lock, sonar pings while the AI works, a rattle as the name decrypts and a signature for its rarity, an engine rev when you open a card, 17 typewriter clicks for a VIN and an alarm for recalls. Works on Android phones and on iPhones with iOS 18 to 26.4: Apple blocked web haptics in iOS 26.5, so on newer iPhones these stay silent until Car HUD is a native app.</p>
+    <p>Feel what the HUD is doing without looking: a click-by-click wind-up when you press and hold, a ka-chunk on lock, sonar pings while the AI works, a rattle as the name decrypts and a signature for its rarity, an engine rev when you open a card, 17 typewriter clicks for a VIN and an alarm for recalls. The full rhythms play on Android and on iPhones with iOS 18 to 26.4. From iOS 26.5 Apple only allows a tick when your finger taps a switch, so you get one tick per tap on the camera and the main buttons. Needs System Haptics on in iPhone Settings.</p>
     <div id="haptics-demo" class="feel"><span>Feel each one</span>
       <button type="button" data-feel="lock">Lock</button><button type="button" data-feel="ping">Sonar</button>
       <button type="button" data-feel="rattle">Answer</button><button type="button" data-feel="epic">Epic</button>
@@ -594,7 +600,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.24.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.25.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -855,7 +861,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.24.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.25.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -1884,6 +1890,49 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
 
   // src/app/haptics.mjs
   var KEY = "car-hud-haptics";
+  var IOS = typeof navigator !== "undefined" && (/iP(hone|ad|od)/.test(navigator.userAgent || "") || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  function realSwitch(cls) {
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.setAttribute("switch", "");
+    box.className = cls;
+    box.tabIndex = -1;
+    box.setAttribute("aria-hidden", "true");
+    return box;
+  }
+  function cameraSurface(video) {
+    if (!IOS) return video;
+    const pad = realSwitch("hx-pad");
+    video.after(pad);
+    return pad;
+  }
+  var TAPPED = [
+    "#live-toggle",
+    "#release",
+    "#tag",
+    "#camera",
+    "#second",
+    "#capture",
+    "#quick-id",
+    "#vehicle-close",
+    "#car-next",
+    "#car-compare",
+    ".vehicle-tabs button",
+    ".feel button",
+    "#garage-compare"
+  ];
+  function tickOnTap() {
+    if (!IOS) return;
+    for (const host of document.querySelectorAll(TAPPED.join(","))) {
+      if (host.querySelector(":scope > .hx")) continue;
+      if (getComputedStyle(host).position === "static") host.style.position = "relative";
+      host.append(realSwitch("hx"));
+    }
+  }
+  function showSwitches(on) {
+    document.documentElement.dataset.haptics = on ? "on" : "off";
+    for (const pad of document.querySelectorAll(".hx-pad")) pad.toggleAttribute("switch", on);
+  }
   var label = null;
   var timers = [];
   var sonar = null;
@@ -2021,11 +2070,14 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     const box = document.getElementById("haptics");
     if (!box) return;
     box.checked = hapticsOn();
+    showSwitches(box.checked);
+    tickOnTap();
     box.addEventListener("change", () => {
       try {
         localStorage.setItem(KEY, box.checked ? "on" : "off");
       } catch {
       }
+      showSwitches(box.checked);
       if (box.checked) buzz("lock");
       else sonarStop();
     });
@@ -2930,6 +2982,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     let press = null, hold = null, last = null, shown = [];
     const ring = make("hold-ring"), chips = make("pick-chips");
     layer.append(ring, chips);
+    const surface = cameraSurface(video);
     function make(id) {
       const d = document.createElement("div");
       d.id = id;
@@ -2985,7 +3038,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
         py: e.clientY - bounds.top
       };
       try {
-        video.setPointerCapture(e.pointerId);
+        surface.setPointerCapture(e.pointerId);
       } catch {
       }
       Object.assign(ring.style, { left: press.px + "px", top: press.py + "px" });
@@ -3090,11 +3143,11 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
       if (stack.length > 1) onHint(stack.length + " cars here. Tap again to switch, or press and hold to choose.");
       onTap(p);
     }
-    video.addEventListener("pointerdown", down);
-    video.addEventListener("pointermove", move);
-    video.addEventListener("pointerup", up);
-    video.addEventListener("pointercancel", up);
-    video.addEventListener("contextmenu", (e) => e.preventDefault());
+    surface.addEventListener("pointerdown", down);
+    surface.addEventListener("pointermove", move);
+    surface.addEventListener("pointerup", up);
+    surface.addEventListener("pointercancel", up);
+    surface.addEventListener("contextmenu", (e) => e.preventDefault());
     video.addEventListener("click", (e) => {
       if (e.detail === 0) onTap({ x: W / 2, y: H * 0.56 });
     });
