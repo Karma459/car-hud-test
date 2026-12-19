@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UogzMFYqNl/v9ZkK6L/2AgHIjgu81t3jTGaq4V5W15A=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.22.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-jbsQDasgvaVU8Z7ouHES4j92SnuQYeMiyVkyYEUmEaY=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.23.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -309,6 +309,9 @@ details details {background:var(--raised); padding:0 12px}
 #manual-copy {width:100%; font:15px/1.4 -apple-system,system-ui,sans-serif; color:var(--ink); background:var(--raised); border:0; border-radius:10px; padding:10px}
 #copy-note:empty {display:none}
 #duel-rival {margin-left:auto}
+.feel {display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:0 0 14px}
+.feel span {width:100%; font-size:13px; color:var(--dim)}
+.feel button {min-height:40px; padding:6px 12px; font-size:14px}
 #duel-reset {min-height:40px; font-size:14px; padding:8px 12px}
 
 /* VIN report */
@@ -406,7 +409,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.22.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.23.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -490,6 +493,14 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     <label for="access">HUD access code</label>
     <input id="access" type="password" maxlength="256" autocomplete="off">
     <p>The Worker address and access code are remembered on this device only.</p>
+    <label class="option"><input id="haptics" type="checkbox" checked autocomplete="off"> Haptics</label>
+    <p>Feel what the HUD is doing without looking: a click-by-click wind-up when you press and hold, a ka-chunk on lock, sonar pings while the AI works, a rattle as the name decrypts and a signature for its rarity, an engine rev when you open a card, 17 typewriter clicks for a VIN and an alarm for recalls. Needs iOS 18 or later.</p>
+    <div id="haptics-demo" class="feel"><span>Feel each one</span>
+      <button type="button" data-feel="lock">Lock</button><button type="button" data-feel="ping">Sonar</button>
+      <button type="button" data-feel="rattle">Answer</button><button type="button" data-feel="epic">Epic</button>
+      <button type="button" data-feel="legendary">Legendary</button><button type="button" data-feel="rev">Rev</button>
+      <button type="button" data-feel="vin">VIN</button><button type="button" data-feel="recall">Recall</button>
+      <button type="button" data-feel="liveOn">Live on</button></div>
     <label class="option"><input id="shape-test" type="checkbox" autocomplete="off"> Shape-only test</label>
     <p>Requires a reported body feature. A model can still misidentify a vehicle.</p>
     <label class="option"><input id="hands-free" type="checkbox" autocomplete="off"> Allow hands-free arming</label>
@@ -581,7 +592,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.22.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.23.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -842,7 +853,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.22.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.23.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -898,10 +909,10 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     render();
   }
   function stage(key2, reason, checkMs) {
-    const label = element("scan-stage");
-    label.hidden = key2 === "off";
-    label.dataset.state = key2;
-    label.textContent = labels[key2] || labels.error;
+    const label2 = element("scan-stage");
+    label2.hidden = key2 === "off";
+    label2.dataset.state = key2;
+    label2.textContent = labels[key2] || labels.error;
     receipt.event(key2, performance.now(), reason, checkMs);
     if (key2 === "off") element("scan-info").open = false;
     render();
@@ -1709,14 +1720,14 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     return fullName(car) + trim + alt + (state2 === "tentative" ? "?" : "");
   }
   function evidenceLabel(car) {
-    const label = {
+    const label2 = {
       unknown: "Unidentified",
       example: "Simulation only",
       tentative: "Visual guess",
       visual: "Visual match",
       vin: "Entered VIN"
     }[evidenceState(car)];
-    return car?.ai && car.source === "camera" ? label + " · " + car.ai : label;
+    return car?.ai && car.source === "camera" ? label2 + " · " + car.ai : label2;
   }
   function modelYear(car) {
     if (!car?.years) return "Year unconfirmed";
@@ -1816,6 +1827,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     const nums = String(text2 ?? "").replace(/,/g, "").match(/\d+(?:\.\d+)?/g)?.map(Number).filter((n2) => n2 >= lo && n2 <= hi);
     return nums?.length ? nums.slice(0, 2).reduce((a, b) => a + b) / Math.min(2, nums.length) : null;
   }
+  var horsepower = (car) => middle(car?.details?.power, 40, 2e3);
   function specBars(car) {
     const hp = middle(car?.details?.power, 40, 2e3);
     const accel = middle(car?.details?.accel, 1.5, 30);
@@ -1846,8 +1858,8 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     for (const b of specBars(car)) {
       const row = document.createElement("div");
       row.className = "spec-bar";
-      const label = document.createElement("span");
-      label.textContent = b.label;
+      const label2 = document.createElement("span");
+      label2.textContent = b.label;
       const track = document.createElement("i");
       track.style.setProperty("--fill", b.fill.toFixed(3));
       if (b.mark != null) {
@@ -1857,7 +1869,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
       }
       const value = document.createElement("strong");
       value.textContent = b.value;
-      row.append(label, track, value);
+      row.append(label2, track, value);
       if (b.note) {
         const n2 = document.createElement("small");
         n2.textContent = b.note;
@@ -1868,24 +1880,176 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     return wrap;
   }
 
+  // src/app/haptics.mjs
+  var KEY = "car-hud-haptics";
+  var label = null;
+  var timers = [];
+  var sonar = null;
+  var busyUntil = 0;
+  function hapticsOn() {
+    try {
+      return localStorage.getItem(KEY) !== "off";
+    } catch {
+      return true;
+    }
+  }
+  var at = (times, w = 1) => times.map((t) => [t, w]);
+  function accelerate(count2, first, factor, floor) {
+    const out = [];
+    let t = 0, gap = first;
+    for (let i = 0; i < count2; i++) {
+      out.push(Math.round(t));
+      t += gap;
+      gap = Math.max(floor, gap * factor);
+    }
+    return out;
+  }
+  var shift = (pattern, by) => pattern.map(([t, w]) => [t + by, w]);
+  var end = (pattern) => pattern.length ? pattern[pattern.length - 1][0] : 0;
+  var RARITY = {
+    Uncommon: at([0]),
+    Rare: at([0, 120]),
+    Epic: [[0, 2], [95, 1], [470, 2], [565, 1]],
+    // heartbeat: lub-dub ... lub-dub
+    Legendary: (() => {
+      const roll = at(accelerate(13, 190, 0.84, 38));
+      const t = end(roll) + 280;
+      return [...roll, [t, 3], [t + 110, 3], [t + 220, 3]];
+    })()
+  };
+  var PATTERNS = {
+    tap: at([0]),
+    detent: at([0]),
+    release: at([0]),
+    ratchet: at([0, 60, 120, 180, 240, 300]),
+    lock: [[0, 1], [48, 2]],
+    ping: [[0, 1], [150, 1]],
+    rattle: [...at([0, 34, 68, 103, 140, 182, 230, 288, 356]), [450, 2]],
+    vin: (() => {
+      const keys = at(Array.from({ length: 17 }, (_, i) => i * 46));
+      const t = end(keys) + 200;
+      return [...keys, [t, 2], [t + 140, 2]];
+    })(),
+    recall: [...at([0, 75, 150], 2), ...at([520, 595, 670], 2)],
+    lost: at([0, 280]),
+    found: at([0, 42]),
+    liveOn: (() => {
+      const p = at(accelerate(7, 170, 0.72, 40));
+      return [...p, [end(p) + 70, 2]];
+    })(),
+    liveOff: at(accelerate(6, 40, 1.45, 200))
+  };
+  function answerPattern(tier) {
+    const sig = RARITY[tier];
+    return sig ? [...PATTERNS.rattle, ...shift(sig, end(PATTERNS.rattle) + 330)] : PATTERNS.rattle;
+  }
+  function revPattern(hp) {
+    if (!(hp > 0)) return [];
+    const count2 = Math.max(3, Math.min(14, Math.round(hp / 45)));
+    const factor = hp >= 400 ? 0.74 : hp >= 250 ? 0.8 : 0.86;
+    const p = at(accelerate(count2, 150, factor, 36));
+    return [...p, [end(p) + 60, hp >= 400 ? 3 : 2]];
+  }
+  function switchTick() {
+    if (!label) {
+      label = document.createElement("label");
+      label.setAttribute("aria-hidden", "true");
+      label.style.cssText = "position:fixed;left:-99px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden";
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.tabIndex = -1;
+      box.setAttribute("switch", "");
+      label.append(box);
+      document.body.append(label);
+    }
+    label.click();
+  }
+  function play(pattern, { after = false } = {}) {
+    if (!pattern?.length || !hapticsOn()) return;
+    const clock = performance.now();
+    if (after && busyUntil > clock) {
+      const wait = busyUntil - clock + 220;
+      timers.push(setTimeout(() => play(pattern), wait));
+      return;
+    }
+    stop();
+    busyUntil = clock + end(pattern) + 120;
+    if (navigator.vibrate) {
+      const seq = [];
+      let clock2 = 0;
+      for (const [t, w] of pattern) {
+        if (seq.length) seq.push(Math.max(0, t - clock2));
+        const on = [0, 10, 22, 40][w] || 10;
+        seq.push(on);
+        clock2 = t + on;
+      }
+      navigator.vibrate(seq);
+      return;
+    }
+    for (const [t, w] of pattern)
+      for (let k = 0; k < w; k++) timers.push(setTimeout(switchTick, t + k * 28));
+  }
+  function buzz(kind, options) {
+    play(PATTERNS[kind], options);
+  }
+  function stop() {
+    for (const t of timers) clearTimeout(t);
+    timers = [];
+    busyUntil = 0;
+    navigator.vibrate?.(0);
+  }
+  function sonarStart() {
+    if (sonar || !hapticsOn()) return;
+    let n2 = 0;
+    buzz("ping");
+    sonar = setInterval(() => {
+      if (++n2 >= 8) sonarStop();
+      else buzz("ping");
+    }, 1e3);
+  }
+  function sonarStop() {
+    if (sonar) {
+      clearInterval(sonar);
+      sonar = null;
+    }
+  }
+  function setupHaptics() {
+    const box = document.getElementById("haptics");
+    if (!box) return;
+    box.checked = hapticsOn();
+    box.addEventListener("change", () => {
+      try {
+        localStorage.setItem(KEY, box.checked ? "on" : "off");
+      } catch {
+      }
+      if (box.checked) buzz("lock");
+      else sonarStop();
+    });
+    document.getElementById("haptics-demo")?.addEventListener("click", (e) => {
+      const kind = e.target?.dataset?.feel;
+      if (!kind) return;
+      play(kind === "legendary" ? answerPattern("Legendary") : kind === "epic" ? answerPattern("Epic") : kind === "rev" ? revPattern(450) : PATTERNS[kind]);
+    });
+  }
+
   // src/app/presentation.mjs
   var GLYPHS = "▓▒░#%&@$*+=<>/\\|01";
   var decrypting = 0;
-  function decrypt(id, label) {
+  function decrypt(id, label2) {
     const job = ++decrypting, target = el(id);
-    if (!label || matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
-      markedName(id, label);
+    if (!label2 || matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      markedName(id, label2);
       return;
     }
     const start = performance.now(), ms = 420;
     const step = (t) => {
       if (job !== decrypting) return;
-      const done = Math.min(1, (t - start) / ms), keep = Math.floor(label.length * done);
+      const done = Math.min(1, (t - start) / ms), keep = Math.floor(label2.length * done);
       if (done >= 1) {
-        markedName(id, label);
+        markedName(id, label2);
         return;
       }
-      target.textContent = label.slice(0, keep) + [...label.slice(keep)].map((c) => c === " " ? " " : GLYPHS[Math.random() * GLYPHS.length | 0]).join("");
+      target.textContent = label2.slice(0, keep) + [...label2.slice(keep)].map((c) => c === " " ? " " : GLYPHS[Math.random() * GLYPHS.length | 0]).join("");
       requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
@@ -1924,16 +2088,16 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     guide.hidden = false;
     el("release").hidden = false;
   }
-  function markedName(id, label) {
+  function markedName(id, label2) {
     const target = el(id);
-    if (typeof label !== "string" || !label.endsWith("?")) {
-      target.textContent = label || "";
+    if (typeof label2 !== "string" || !label2.endsWith("?")) {
+      target.textContent = label2 || "";
       return;
     }
     const mark = document.createElement("span");
     mark.className = "q";
     mark.textContent = "?";
-    target.replaceChildren(label.slice(0, -1), mark);
+    target.replaceChildren(label2.slice(0, -1), mark);
   }
   function draw(box, previous) {
     el("checking-guide").hidden = true;
@@ -1957,22 +2121,26 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     return p.slot;
   }
   function displayIdentity(car, stage2 = "Unidentified") {
-    const label = car ? labelFor(car) : stage2;
+    const label2 = car ? labelFor(car) : stage2;
     const year = car?.source === "demo" ? "Simulated" : modelYear(car);
     let data = car ? evidenceLabel(car) : "Local lock";
     if (car?.years) data = car.source === "vin" ? year : year + " · " + evidenceLabel(car);
     el("tag").dataset.kind = evidenceState(car);
     el("quick-id").disabled = false;
-    text("quick-id", label);
+    text("quick-id", label2);
     text("quick-year", year);
     const before = el("hud").dataset.scan;
     el("hud").dataset.scan = car ? "done" : stage2 === "Identifying…" ? "scanning" : "";
-    if (car && before === "scanning") decrypt("tag-name", label);
-    else {
-      decrypting++;
-      markedName("tag-name", label);
-    }
     const tier = car?.source === "camera" ? rarity(car) : null;
+    if (!car && stage2 === "Identifying…") sonarStart();
+    else sonarStop();
+    if (car && before === "scanning") {
+      decrypt("tag-name", label2);
+      play(answerPattern(tier));
+    } else {
+      decrypting++;
+      markedName("tag-name", label2);
+    }
     el("tag-tier").hidden = !tier;
     if (tier) {
       el("tag-tier").textContent = tier;
@@ -1993,6 +2161,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     el("tag-worth").hidden = !range;
   }
   function clearActive() {
+    sonarStop();
     el("checking-guide").hidden = true;
     el("hud").hidden = true;
     el("release").hidden = true;
@@ -2034,10 +2203,10 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     const left = Math.max(0, ID_LIMIT - budget.used);
     text("scans-left", live ? left ? left + " of " + ID_LIMIT + " ID scans left on this page" : "App cap reached · reload the page for " + ID_LIMIT + " more" : "");
   }
-  function historyEntry(label, note) {
+  function historyEntry(label2, note) {
     el("last-scan").hidden = false;
     el("last-scan").open = false;
-    text("scan-result", label);
+    text("scan-result", label2);
     text("scan-note", note);
   }
   function eraseHistory() {
@@ -2060,7 +2229,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
       frameCallback = video.requestVideoFrameCallback(next);
     }
     const stopTracks = (source) => source?.getTracks().forEach((t) => t.stop());
-    function stop(message = "Camera off.") {
+    function stop2(message = "Camera off.") {
       token++;
       if (frameCallback != null) video.cancelVideoFrameCallback?.(frameCallback);
       frameCallback = null;
@@ -2079,7 +2248,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
       status(message);
     }
     async function start() {
-      if (stream) return stop();
+      if (stream) return stop2();
       const id = ++token, started = performance.now();
       delete document.documentElement.dataset.detector;
       stage("opening");
@@ -2108,7 +2277,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
           if (id === token && stream === capture) scanner2.interrupted();
         });
         track?.addEventListener("ended", () => {
-          if (id === token) stop("Camera disconnected. Restart when ready.");
+          if (id === token) stop2("Camera disconnected. Restart when ready.");
         }, { once: true });
         video.srcObject = capture;
         await video.play();
@@ -2128,7 +2297,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
       } catch {
         if (!active()) return;
         if (!stream || !ready(video))
-          stop("Open the HTTPS page in Safari and allow camera access.");
+          stop2("Open the HTTPS page in Safari and allow camera access.");
         else {
           scanner2.end();
           document.documentElement.dataset.detector = "failed";
@@ -2163,10 +2332,10 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
       }, "image/jpeg", 0.86);
     });
     document.addEventListener("visibilitychange", () => {
-      if (document.hidden && (stream || el("camera").disabled)) stop("Camera paused. Tap Start Camera to resume.");
+      if (document.hidden && (stream || el("camera").disabled)) stop2("Camera paused. Tap Start Camera to resume.");
     });
     return { shutdown() {
-      stop();
+      stop2();
       discard();
     } };
   }
@@ -2177,27 +2346,27 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     const callbacks = typeof video.requestVideoFrameCallback === "function";
     let media = video.currentTime, movedAt = start, paintedAt = start, count2 = null;
     return {
-      presented(at, metadata) {
+      presented(at2, metadata) {
         const next = metadata?.presentedFrames;
         if (Number.isFinite(next)) {
           if (count2 !== null && next <= count2) return;
           count2 = next;
         }
         const sent = metadata?.presentationTime;
-        paintedAt = Number.isFinite(sent) && sent > 0 ? Math.min(at, sent) : at;
+        paintedAt = Number.isFinite(sent) && sent > 0 ? Math.min(at2, sent) : at2;
       },
       interrupt() {
         paintedAt = movedAt = -Infinity;
       },
-      fresh(at, after = -Infinity) {
+      fresh(at2, after = -Infinity) {
         const current = video.currentTime;
         if (!Number.isFinite(current)) return false;
         if (current !== media) {
           media = current;
-          movedAt = at;
+          movedAt = at2;
         }
         const observation = callbacks ? paintedAt : movedAt;
-        return observation > after && at - movedAt <= FRAME_SILENCE_MS && (!callbacks || at - paintedAt <= FRAME_SILENCE_MS);
+        return observation > after && at2 - movedAt <= FRAME_SILENCE_MS && (!callbacks || at2 - paintedAt <= FRAME_SILENCE_MS);
       }
     };
   }
@@ -2286,11 +2455,11 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     const change = appearance(a, b);
     return b.contrast >= 6 && change.contrast >= 0.44 && change.contrast <= 2.25 && change.color <= (strict ? 14 : 23) && change.light <= (strict ? 38 : 58) && change.shape <= Math.min(strict ? 22 : 31, Math.max(12, a.contrast * (strict ? 0.69 : 0.9)));
   }
-  function observe(frame, chosen, at) {
+  function observe(frame, chosen, at2) {
     if (!chosen?.box) return { reason: chosen?.reason || "empty" };
     const look = signature(frame, chosen.box);
     if (!(look.contrast >= 6)) return { reason: "flat" };
-    return { ...chosen, at, look, print: carPrint(frame, chosen.box), scene: scene(frame) };
+    return { ...chosen, at: at2, look, print: carPrint(frame, chosen.box), scene: scene(frame) };
   }
   var PX = 12;
   var PY = 10;
@@ -2412,7 +2581,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
   function canFocus(boxes, manual, elapsed, point = null) {
     return manual && Array.isArray(boxes) && elapsed >= 0 && elapsed <= MAX_AGE_MS / 2 && (boxes.length === 0 || !!point && !boxes.some((b) => b.kind === "person") && carsAt(boxes, point).length === 0);
   }
-  async function focused(model, source, point, valid, at, prior = null) {
+  async function focused(model, source, point, valid, at2, prior = null) {
     const area2 = focusArea(point);
     const detail = document.createElement("canvas");
     detail.width = 320;
@@ -2420,23 +2589,23 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     const sx = source.width / W, sy = source.height / H;
     detail.getContext("2d").drawImage(source, area2.x * sx, area2.y * sy, area2.w * sx, area2.h * sy, 0, 0, 320, 400);
     const boxes = await detect(model, detail, false, valid);
-    if (!valid() || !boxes || performance.now() - at > MAX_AGE_MS) return { reason: "stale" };
+    if (!valid() || !boxes || performance.now() - at2 > MAX_AGE_MS) return { reason: "stale" };
     return acceptFocus(boxes, area2, point, prior);
   }
 
   // src/app/vehicle-card.mjs
   var DETAIL_LABELS = [["body", "Body"], ["engine", "Engine"], ["power", "Power"], ["drive", "Drivetrain"], ["transmission", "Transmission"], ["accel", "0–60 mph"]];
-  function node(type, label, cls) {
+  function node(type, label2, cls) {
     const result = document.createElement(type);
-    if (label != null) result.textContent = label;
+    if (label2 != null) result.textContent = label2;
     if (cls) result.className = cls;
     return result;
   }
   function fields(target, rows2) {
     const list = node("dl");
-    for (const [label, value] of rows2) {
+    for (const [label2, value] of rows2) {
       const entry = node("div");
-      entry.append(node("dt", label), node("dd", value));
+      entry.append(node("dt", label2), node("dd", value));
       list.append(entry);
     }
     target.append(list);
@@ -2468,7 +2637,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
   function specsPage(page, car) {
     const guess = car?.source === "camera" ? DETAIL_LABELS.filter(([k]) => car.details?.[k]) : [];
     if (guess.length) {
-      fields(page, guess.map(([k, label]) => [label, car.details[k] + "?"]));
+      fields(page, guess.map(([k, label2]) => [label2, car.details[k] + "?"]));
       page.append(node("p", "AI estimate of typical specs for this model and years. Your car's trim and options may differ. Scan the VIN for official data.", "fine"));
       return;
     }
@@ -2641,7 +2810,10 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
       show("identity");
       tag.setAttribute("aria-expanded", "true");
       el("quick-id").setAttribute("aria-expanded", "true");
-      if (!dialog.open) dialog.showModal();
+      if (!dialog.open) {
+        dialog.showModal();
+        play(revPattern(horsepower(subject.car)));
+      }
     }
     tag.addEventListener("click", openCard);
     el("quick-id").addEventListener("click", openCard);
@@ -2817,13 +2989,14 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
       ring.className = "";
       void ring.offsetWidth;
       ring.className = "filling";
+      buzz("ratchet");
       press.timer = setTimeout(() => startHold(point(e)), HOLD_MS);
     }
     function startHold(p) {
       if (!press) return;
       const boxes = latest();
       ring.className = "held";
-      navigator.vibrate?.(12);
+      buzz("detent");
       const stack = boxes ? carsAt(boxes, p) : [];
       hold = { p, stack, pick: 0 };
       wipe();
@@ -2876,13 +3049,14 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
       if (best !== hold.pick) {
         hold.pick = best;
         drawStack();
-        navigator.vibrate?.(6);
+        buzz("detent");
       }
     }
     function up(e) {
       if (!press || e.pointerId !== press.id) return;
       clearTimeout(press.timer);
       const p = point(e), was = press, held = hold;
+      if (!held) stop();
       press = null;
       hold = null;
       ring.hidden = true;
@@ -3025,14 +3199,14 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
   // src/app/scale-proof.mjs
   var MIN_SCORE = 0.92;
   var LOOKBACK_MS = 420;
-  function recordPose(lock, box, score, at, media) {
+  function recordPose(lock, box, score, at2, media) {
     if (!Number.isFinite(media) || lock.paused || lock.restoring || score < MIN_SCORE)
       return [];
     const points = lock.poses || [];
     const prior = points.at(-1);
-    if (prior && (media < prior.media || at < prior.at)) return [];
+    if (prior && (media < prior.media || at2 < prior.at)) return [];
     if (prior && media === prior.media) return points;
-    return [...points.filter((p) => at - p.at <= LOOKBACK_MS).slice(-11), { at, media, w: box.w }];
+    return [...points.filter((p) => at2 - p.at <= LOOKBACK_MS).slice(-11), { at: at2, media, w: box.w }];
   }
   function smoothScale(points, from, to, direction) {
     if (!from || !to || !Number.isFinite(from.media) || !Number.isFinite(to.media) || to.media <= from.media || to.at - from.at > LOOKBACK_MS || to.at - from.at < 80) return false;
@@ -3049,14 +3223,14 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     }
     return interior;
   }
-  function poseAtCapture(lock, frame, at, media) {
+  function poseAtCapture(lock, frame, at2, media) {
     if (!Number.isFinite(media) || !lock.template || lock.paused || lock.restoring) return null;
     const last = lock.poses?.at(-1);
-    if (last?.media === media && at >= last.at && at - last.at <= 80) return { at, media, w: last.w };
+    if (last?.media === media && at2 >= last.at && at2 - last.at <= 80) return { at: at2, media, w: last.w };
     const aligned = register(frame, lock.overlay, lock.template);
-    return aligned.score >= MIN_SCORE ? { at, media, w: aligned.box.w } : null;
+    return aligned.score >= MIN_SCORE ? { at: at2, media, w: aligned.box.w } : null;
   }
-  function measuredScale(lock, frame, boxes, at, now3, media) {
+  function measuredScale(lock, frame, boxes, at2, now3, media) {
     if (!lock.pose || !lock.template || lock.paused || lock.restoring || lock.pose.at !== lock.latest.at || boxes.length !== 1 || !Number.isFinite(media)) return null;
     const raw = boxes[0], old = lock.latest.box;
     if (raw.kind !== "vehicle" || !(raw.score >= 0.52 && old.score >= 0.52)) return null;
@@ -3065,9 +3239,9 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     const a = center(old), b = center(raw);
     if (Math.abs(a.x - b.x) > 0.14 * old.w || Math.abs(a.y - b.y) > 0.14 * old.h) return null;
     const match = register(frame, lock.overlay, lock.template);
-    const current = { at, media, w: match.box.w };
+    const current = { at: at2, media, w: match.box.w };
     if (match.score < MIN_SCORE || !smoothScale(lock.poses, lock.pose, current, direction) || !samePosition(match.box, raw) || overlap(match.box, raw) < 0.65 || !matchesBothSides(frame, match.box, lock.template)) return null;
-    return advance({ ...lock, latest: { ...lock.latest, box: match.box } }, frame, boxes, at, now3);
+    return advance({ ...lock, latest: { ...lock.latest, box: match.box } }, frame, boxes, at2, now3);
   }
 
   // src/app/tracker.mjs
@@ -3451,9 +3625,9 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     ["transmission", "Transmission"],
     ["accel", "0–60 mph"]
   ];
-  function node2(type, label, cls) {
+  function node2(type, label2, cls) {
     const n2 = document.createElement(type);
-    if (label != null) n2.textContent = label;
+    if (label2 != null) n2.textContent = label2;
     if (cls) n2.className = cls;
     return n2;
   }
@@ -3538,14 +3712,14 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
         ["Years", car.years ? yearText(car.years) + "?" : "Unconfirmed"],
         ["Worth", worthText(car)]
       ];
-      for (const [k, label] of DETAILS2) {
+      for (const [k, label2] of DETAILS2) {
         const v = k === "trim" ? car.trim : car.details?.[k];
-        if (v) rows2.push([label, v + "?"]);
+        if (v) rows2.push([label2, v + "?"]);
       }
       rows2.push(["Views", car.views === 2 ? "Two views" : "One view"]);
-      for (const [label, value] of rows2) {
+      for (const [label2, value] of rows2) {
         const row = node2("div");
-        row.append(node2("dt", label), node2("dd", value));
+        row.append(node2("dt", label2), node2("dd", value));
         list.append(row);
       }
       if (open.duel) list.append(node2("dt", "AI duel"), node2("dd", open.duel));
@@ -3575,12 +3749,12 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
         ["Body", a.details?.body ?? "?", b.details?.body ?? "?"]
       ];
       const table2 = node2("table");
-      for (const [label, x, y, winner = 0] of rows2) {
+      for (const [label2, x, y, winner = 0] of rows2) {
         const tr = node2("tr");
         const cx = node2("td", x), cy = node2("td", y);
         if (winner < 0) cx.className = "win";
         if (winner > 0) cy.className = "win";
-        tr.append(node2("th", label), cx, cy);
+        tr.append(node2("th", label2), cx, cy);
         table2.append(tr);
       }
       const bars = node2("div", null, "compare-bars");
@@ -3713,7 +3887,10 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
       updateControls();
     }
     el("live-toggle").setAttribute("aria-pressed", String(liveMode));
-    el("live-toggle").addEventListener("click", () => setLive(!liveMode));
+    el("live-toggle").addEventListener("click", () => {
+      setLive(!liveMode);
+      buzz(liveMode ? "liveOn" : "liveOff");
+    });
     let lastAimMediaTime = -1, waitingForPicture = false;
     let scout = null;
     const SCOUT_MS = 1200;
@@ -3847,13 +4024,14 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
         return;
       }
       subject.searching = { since: now2(), reason, checkMs, box: subject.lock.latest.box };
+      buzz("lost");
       card.clear();
       el("hud").dataset.searching = "true";
       el("release").hidden = false;
       stage("gap", "gap");
       status("Signal lost. Re-acquiring the same car…");
     }
-    function reacquire(subject, frame, boxes, at) {
+    function reacquire(subject, frame, boxes, at2) {
       const last = subject.searching.box, p = center(last);
       let best = null, other = false;
       for (const b of boxes) {
@@ -3861,7 +4039,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
         const c = center(b), ratio = area(b) / area(last);
         const near = Math.abs(c.x - p.x) <= 0.35 * last.w && Math.abs(c.y - p.y) <= 0.35 * last.h;
         if (Math.abs(c.x - p.x) > 1.1 * last.w || Math.abs(c.y - p.y) > 1.1 * last.h || ratio < 0.35 || ratio > 2.8) continue;
-        const obs = observe(frame, inspectBox(boxes, b, false, void 0, true), at);
+        const obs = observe(frame, inspectBox(boxes, b, false, void 0, true), at2);
         if (!obs.look) continue;
         if (!similar(subject.lock.origin, obs.look) || !samePrint(subject.print, obs.print)) {
           if (near) other = true;
@@ -3876,6 +4054,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     function resume(subject, lock) {
       subject.lock = lock;
       subject.searching = null;
+      buzz("found");
       delete el("hud").dataset.searching;
       el("checking-guide").hidden = true;
       stage(subject.car?.source === "demo" ? "demo" : subject.car?.source === "vin" ? "vin" : subject.car ? "result" : mode?.origin ? "local" : "locked");
@@ -3967,7 +4146,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
           if (video.currentTime <= lastAimMediaTime) return;
           lastAimMediaTime = video.currentTime;
         }
-        const at = now2();
+        const at2 = now2();
         const capture = subject?.lock;
         const detailed = !!subject?.focusTap;
         const sameSampling = detailed || !!(subject && model.background);
@@ -3981,33 +4160,33 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
           const seen = sample(source);
           names2 = boxes.map((b) => {
             if (b.kind === "person") return null;
-            const o = observe(seen, inspectBox(boxes, b, false, void 0, true), at);
+            const o = observe(seen, inspectBox(boxes, b, false, void 0, true), at2);
             return o.look ? garage.recognize(o.look, o.print) : null;
           });
         }
         picker.render(boxes, subject && !subject.searching ? subject.lock.overlay : null, names2);
-        if (detailed && canFocus(boxes, true, now2() - at)) {
+        if (detailed && canFocus(boxes, true, now2() - at2)) {
           const prior = capture.latest.box;
           const point = followTap(subject.focusTap, prior);
-          const result = await focused(model, source, point, live, at, prior);
+          const result = await focused(model, source, point, live, at2, prior);
           if (!live()) return;
           if (result.box) boxes = [result.box];
           else if (result.reason !== "empty") {
-            release(lossMessage(result.reason), false, result.reason, now2() - at);
+            release(lossMessage(result.reason), false, result.reason, now2() - at2);
             return;
           }
         }
         const frame = sample(source);
         if (subject?.searching) {
-          const found = reacquire(subject, frame, boxes, at);
+          const found = reacquire(subject, frame, boxes, at2);
           if (found?.lock) resume(subject, found.lock);
           else if (found?.other || now2() - subject.searching.since > (liveMode && (subject.car || subject.remembered) ? 1500 : SEARCH_MS)) lose(subject, subject.searching.reason);
         } else if (subject) {
           const finished = now2();
-          const next = updateTrack(subject.lock, frame, boxes, at, finished, capture, subject.lastMediaTime);
+          const next = updateTrack(subject.lock, frame, boxes, at2, finished, capture, subject.lastMediaTime);
           if (next.ignored) return;
           if (!next.lock) {
-            lose(subject, trackLoss(next.reason, boxes), finished - at);
+            lose(subject, trackLoss(next.reason, boxes), finished - at2);
             return;
           }
           if (next.lock.paused) {
@@ -4036,11 +4215,11 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
             updateControls();
           }
           if (armed) {
-            aimSample = aim(aimSample, frame, boxes, at, now2());
+            aimSample = aim(aimSample, frame, boxes, at2, now2());
             updateControls();
             if (aimSample?.ready) void select(RETICLE, { automatic: aimSample });
-            else if (liveMode && !aimSample) vinCheck(frame, boxes, at);
-          } else vinCheck(frame, boxes, at);
+            else if (liveMode && !aimSample) vinCheck(frame, boxes, at2);
+          } else vinCheck(frame, boxes, at2);
         }
       } catch {
         if (live()) release("Local detection interrupted. Tap again when ready.", false, "error");
@@ -4057,7 +4236,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     const VIN_MAX = 8;
     let vinTries = 0, vinDone = null;
     const MID = { x: W * 0.08, y: H * 0.3, w: W * 0.84, h: H * 0.4 };
-    function vinCheck(frame, boxes, at) {
+    function vinCheck(frame, boxes, at2) {
       if (!vinReader || vinOff || vinBusy || !mode?.origin || selected || active || pendingVin || !budget.available || vinTries >= VIN_MAX || picker.touching) {
         if (!vinBusy) vinHud(null);
         vinSeen = null;
@@ -4080,21 +4259,21 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
         return;
       }
       vinDone = null;
-      if (at - vinLast < VIN_GAP_MS) {
+      if (at2 - vinLast < VIN_GAP_MS) {
         vinHud("wait");
         return;
       }
-      if (!vinSeen || at - vinSeen.at > 1200 || residual(vinSeen.look, look) > 14) {
-        vinSeen = { at, look };
+      if (!vinSeen || at2 - vinSeen.at > 1200 || residual(vinSeen.look, look) > 14) {
+        vinSeen = { at: at2, look };
         vinHud("hold");
         return;
       }
-      if (at - vinSeen.at < 400) {
+      if (at2 - vinSeen.at < 400) {
         vinHud("hold");
         return;
       }
       vinSeen = null;
-      vinLast = at;
+      vinLast = at2;
       vinTries++;
       void sendVin();
     }
@@ -4133,6 +4312,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
         }
         if (vin2) {
           vinHud("found");
+          buzz("vin");
           vinDone = scene(sample(video));
           status("VIN " + vin2 + " read. Looking it up on NHTSA…");
           vinReader(vin2);
@@ -4177,7 +4357,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
       updateControls();
       void track(++session);
     }
-    function end() {
+    function end2() {
       clearTimeout(timer);
       waitingForPicture = false;
       model = null;
@@ -4260,28 +4440,28 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
       const ticket = selected = { controller: new AbortController(), posted: false, usingVin: !!vin2 };
       const serial = sequence;
       const valid = () => sequence === serial && selected === ticket && !!model && current === mode && !document.hidden;
-      const at = now2();
+      const at2 = now2();
       let source, memo = null;
-      startReceipt(vin2 ? "manual" : current?.origin ? "live" : current?.demo ? "demo" : "local", auto ? liveMode ? "live" : "auto" : second ? "second" : "tap", at);
+      startReceipt(vin2 ? "manual" : current?.origin ? "live" : current?.demo ? "demo" : "local", auto ? liveMode ? "live" : "auto" : second ? "second" : "tap", at2);
       try {
         const mediaTime = video.currentTime;
         source = freeze(video);
-        if (!source || !frames?.fresh(at)) return reject("stale");
+        if (!source || !frames?.fresh(at2)) return reject("stale");
         stage("detect");
         status("Checking the selected car locally…");
         updateControls();
         const boxes = await detect(model, source, true, valid);
         if (!valid()) return;
-        if (!boxes || now2() - at > MAX_AGE_MS) return reject("stale");
+        if (!boxes || now2() - at2 > MAX_AGE_MS) return reject("stale");
         let chosen = pick ? pickBox(boxes, pick) : null;
         if (pick && chosen?.reason === "empty" && scout && now2() - scout.at < 1e3) chosen = pickBox(scout.boxes, pick);
         if (!chosen || chosen.reason === "empty") {
           pick = null;
           chosen = selectAt(boxes, point, auto);
         }
-        if (!pick && chosen.reason === "empty" && canFocus(boxes, !auto, now2() - at, point)) {
+        if (!pick && chosen.reason === "empty" && canFocus(boxes, !auto, now2() - at2, point)) {
           stage("focus");
-          chosen = await focused(model, source, point, valid, at);
+          chosen = await focused(model, source, point, valid, at2);
           if (!valid()) return;
         }
         if (chosen.reason === "empty" && boxes.some((b) => b.kind === "vehicle")) return reject("miss");
@@ -4298,21 +4478,21 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
           stage("matched");
         }
         const selectionFrame = sample(source);
-        const obs = observe(selectionFrame, chosen, at);
+        const obs = observe(selectionFrame, chosen, at2);
         if (!obs.look) return reject(obs.reason);
         if (auto && !sameAim(automatic, obs)) return reject("changed");
         let duplicate = false;
         if (second) {
           const before = second.lock.latest;
           if (!samePosition(before.box, obs.box) || !similar(second.lock.origin, obs.look) || !similar(before.look, obs.look)) return reject("changed");
-          if (!verifyFrame(second.lock, selectionFrame, at).lock) return reject("changed");
+          if (!verifyFrame(second.lock, selectionFrame, at2).lock) return reject("changed");
           duplicate = residual(second.lock.origin.luma, obs.look.luma) < 2.5;
         }
-        const after = model.background ? -Infinity : at;
-        while (valid() && !frames?.fresh(now2(), after) && now2() - at < MAX_AGE_MS)
+        const after = model.background ? -Infinity : at2;
+        while (valid() && !frames?.fresh(now2(), after) && now2() - at2 < MAX_AGE_MS)
           await new Promise((resolve) => setTimeout(resolve, 16));
         if (!valid()) return;
-        if (!frames?.fresh(now2(), after) || now2() - at > MAX_AGE_MS) return reject("stale");
+        if (!frames?.fresh(now2(), after) || now2() - at2 > MAX_AGE_MS) return reject("stale");
         const liveFrame = sample(video);
         const raw = checkLive(startTrack(obs, selectionFrame, mediaTime), liveFrame, now2());
         if (!raw.lock) return reject("changed");
@@ -4328,6 +4508,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
           autoSecond: !!second
         };
         ticket.subject = active;
+        buzz("lock");
         stage("stable");
         if (duplicate) {
           stage("duplicate");
@@ -4379,12 +4560,12 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
         source.width = 0;
         source = null;
         if (!image) return reject("quality");
-        while (valid() && active && !active.lock.paused && now2() - at < 320)
+        while (valid() && active && !active.lock.paused && now2() - at2 < 320)
           await new Promise((resolve) => setTimeout(resolve, 40));
         if (!valid()) return;
         guard(true);
         if (!valid() || !active || active.lock.paused || active.searching) return;
-        if (now2() - at > MAX_AGE_MS) return reject("stale");
+        if (now2() - at2 > MAX_AGE_MS) return reject("stale");
         if (!budget.reserve(handsFree)) return reject("stale");
         showBudget(budget);
         ticket.posted = true;
@@ -4411,18 +4592,18 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
         if (ticket.controller.signal.aborted) throw new DOMException("Timed out", "AbortError");
         ticket.posted = false;
         if (active.searching) {
-          active.held = { result, second, shape, elapsed: now2() - at };
+          active.held = { result, second, shape, elapsed: now2() - at2 };
           keep(true);
           return;
         }
-        applyResult(result, second, shape, now2() - at);
+        applyResult(result, second, shape, now2() - at2);
         keep(true);
         if (!second && !shape && found && el("ai-duel").checked) void duel(current, image, found, memo);
       } catch (err) {
         if (memo && !second) garage.resolve(memo, null, true);
         if (!valid()) return;
         if (!ticket.posted) {
-          reject(model?.closed ? "unavailable" : now2() - at > MAX_AGE_MS ? "stale" : "error");
+          reject(model?.closed ? "unavailable" : now2() - at2 > MAX_AGE_MS ? "stale" : "error");
           return;
         }
         if (err.status === 429) budget.paused = true;
@@ -4539,6 +4720,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     el("release").addEventListener("click", () => {
       picker.refused(null);
       release(void 0, true);
+      buzz("release");
     });
     el("clear-scan").addEventListener("click", () => {
       release("Scan history cleared.", true);
@@ -4549,7 +4731,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     window.addEventListener("resize", redraw);
     return {
       begin,
-      end,
+      end: end2,
       guard,
       presented,
       interrupted,
@@ -4577,7 +4759,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
       clear() {
         mode = null;
         invalidate(true);
-        end();
+        end2();
         pricing.clear();
         garage.clear();
         eraseHistory();
@@ -4597,10 +4779,10 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     } catch {
     }
     el("setup").addEventListener("click", () => openPanel("live-setup"));
-    function select(mode, label, note) {
+    function select(mode, label2, note) {
       scanner2.setMode(mode);
       el("access").value = "";
-      text("mode", label);
+      text("mode", label2);
       text("vision-status", note);
       status(note);
       el("live-setup").open = false;
@@ -4711,9 +4893,9 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     ["Built", [["Maker", "Manufacturer"], ["Plant", "PlantCity"], ["State", "PlantState"], ["Country", "PlantCountry"]]]
   ];
   function groups(row) {
-    return GROUPS.map(([title, fields2]) => [title, fields2.flatMap(([label, key2, fmt]) => {
+    return GROUPS.map(([title, fields2]) => [title, fields2.flatMap(([label2, key2, fmt]) => {
       const v = clean(row?.[key2]);
-      return v ? [[label, fmt ? fmt(v) : v]] : [];
+      return v ? [[label2, fmt ? fmt(v) : v]] : [];
     })]).filter(([, rows2]) => rows2.length);
   }
   async function json(url, signal) {
@@ -4787,6 +4969,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     );
     if (more?.recalls) {
       box.append(n("h3", "Recalls · " + more.recalls.length));
+      if (more.recalls.length) buzz("recall", { after: true });
       if (!more.recalls.length) box.append(n("p", "No recall campaigns on file for this year, make and model."));
       else {
         const ul = n("ul", null, "recalls");
@@ -4813,7 +4996,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     const years = yearSpan({ year_from: Number(row.ModelYear), year_to: Number(row.ModelYear) });
     if (!car || !years) return null;
     const specs = [];
-    for (const [label, field] of [
+    for (const [label2, field] of [
       ["Trim", "Trim"],
       ["Series", "Series"],
       ["Body", "BodyClass"],
@@ -4826,7 +5009,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     ]) {
       const value = String(row[field] ?? "").trim();
       if (!value || /^(0|not applicable|unknown|n\/a|not reported)$/i.test(value) || value.length > 85 || /[<>@\r\n]|\b[A-HJ-NPR-Z0-9]{17}\b|\d{6}/i.test(value)) continue;
-      specs.push([label, value]);
+      specs.push([label2, value]);
     }
     return { ...car, years, source: "vin", specs };
   }
@@ -4894,9 +5077,9 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
           return;
         }
         report([yearText(decoded.years), decoded.make, decoded.model].join(" ") + " · NHTSA vPIC" + (fromCamera ? ", VIN read by the camera. Tap the car it belongs to." : ", entered VIN only."));
-        for (const [label, value] of decoded.specs) {
+        for (const [label2, value] of decoded.specs) {
           const li = document.createElement("li");
-          li.textContent = label + " · " + value.slice(0, 85);
+          li.textContent = label2 + " · " + value.slice(0, 85);
           el("facts").append(li);
         }
         el("vin-use").hidden = false;
@@ -4932,6 +5115,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
   scanner.setVinReader((value) => vin.lookup(value, true));
   createControls(scanner);
   setupReceipt();
+  setupHaptics();
   window.addEventListener("pagehide", () => {
     camera.shutdown();
     vin.clear();
