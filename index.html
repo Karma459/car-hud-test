@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1014">
 <meta name="referrer" content="no-referrer">
-<title>Car HUD · 0.18.1-lab.1</title>
+<title>Car HUD · 0.19.0-lab.1</title>
 <style>
 * {box-sizing: border-box}
 :root {
@@ -346,12 +346,28 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
 #garage-compare-view td.win {color:#4dff9a; font-weight:700}
 .compare-bars {display:grid; grid-template-columns:1fr 1fr; gap:12px}
 #duel {margin:6px 0 0; font:600 12px/1.4 ui-monospace,monospace; color:#ffb020}
+
+/* v0.19 Live mode toggle on the camera */
+#live-toggle {position:absolute; left:10px; top:10px; z-index:6; font:800 11px/1 ui-monospace,monospace; letter-spacing:.14em;
+  padding:7px 10px 7px 22px; border-radius:14px; color:#e9fbff; background:#0b1720cc; border:1px solid #7fe7ff55; min-height:0}
+#live-toggle::before {content:""; position:absolute; left:9px; top:50%; width:7px; height:7px; margin-top:-3.5px; border-radius:50%; background:#5b6770}
+#live-toggle[aria-pressed="true"] {border-color:#ff3b5c; box-shadow:0 0 12px #ff3b5c66}
+#live-toggle[aria-pressed="true"]::before {background:#ff3b5c; box-shadow:0 0 8px #ff3b5c; animation:blink 1.2s steps(2) infinite}
+
+/* v0.19 floating name tags on cars already scanned */
+#outlines .ghost[data-name]::after {content:attr(data-name); position:absolute; left:0; bottom:100%; margin-bottom:4px;
+  max-width:180%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  font:700 11px/16px ui-monospace,monospace; color:#e9fbff; background:#0b1720dd; border:1px solid #7fe7ff88;
+  border-left:3px solid #7fe7ff; padding:0 6px; border-radius:3px}
+#outlines .ghost[data-tier="Rare"]::after {border-left-color:#4da3ff}
+#outlines .ghost[data-tier="Epic"]::after {border-left-color:#c77dff}
+#outlines .ghost[data-tier="Legendary"]::after {border-left-color:#ffb020}
 </style>
 </head>
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.18.1-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.19.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -366,6 +382,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       <div id="aim-reticle" hidden aria-hidden="true"><span></span></div>
       <div id="checking-guide" hidden aria-hidden="true"></div>
       <div id="outlines" aria-hidden="true"></div>
+      <button id="live-toggle" type="button" aria-pressed="false" title="Live mode: point and hold to identify">LIVE</button>
       <div id="vin-hud" hidden aria-hidden="true"><span id="vin-hud-label"></span></div>
       <div id="choices" hidden aria-hidden="true"></div>
       <div id="hud" hidden>
@@ -516,7 +533,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.18.1-lab.1 · Private lab</footer>
+  <footer>HUD v0.19.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -777,7 +794,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.18.1-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.19.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -1151,6 +1168,8 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       const out = canvas(Math.max(1, Math.floor(w * scale)), Math.max(1, Math.floor(h * scale)));
       const ctx = out.getContext("2d"), k = out.width / rect.w;
       ctx.drawImage(source, rect.x * sx, rect.y * sy, w, h, 0, 0, out.width, out.height);
+      const pixels2 = ctx.getImageData(0, 0, out.width, out.height);
+      if (brighten(pixels2.data)) ctx.putImageData(pixels2, 0, 0);
       ctx.fillStyle = "#808080";
       for (const m of masks) ctx.fillRect((m.x - rect.x) * k, (m.y - rect.y) * k, m.w * k, m.h * k);
       for (const q of [0.8, 0.66, 0.54]) {
@@ -2694,9 +2713,10 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       width: b.w * 100 / W + "%",
       height: b.h * 100 / H + "%"
     });
-    function render2(boxes, locked) {
+    function render2(boxes, locked, names2 = null) {
       if (hold) return;
-      const cars = (boxes || []).filter((b) => b.kind !== "person" && !(locked && overlap(b, locked) > 0.5));
+      const list = (boxes || []).map((b, i) => ({ b, name: names2?.[i] || null })).filter(({ b }) => b.kind !== "person" && !(locked && overlap(b, locked) > 0.5));
+      const cars = list.map((x) => x.b);
       while (shown.length > cars.length) shown.pop().remove();
       cars.forEach((b, i) => {
         let d = shown[i];
@@ -2707,7 +2727,15 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
           shown.push(d);
         }
         Object.assign(d.style, pct(b));
-        d.style.opacity = Math.min(0.9, 0.35 + b.score * 0.5).toFixed(2);
+        d.style.opacity = list[i].name ? "1" : Math.min(0.9, 0.35 + b.score * 0.5).toFixed(2);
+        const n2 = list[i].name;
+        if (n2) {
+          d.dataset.name = n2.name;
+          d.dataset.tier = n2.tier || "";
+        } else {
+          delete d.dataset.name;
+          delete d.dataset.tier;
+        }
       });
     }
     function wipe() {
@@ -3548,16 +3576,30 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       },
       // v0.17: recently seen (dropped and re-tapped) -> loose match on colour and outline.
       // Older -> appearance, colour and outline must all agree, and only one car may match.
-      find(look, print = null, t = performance.now()) {
+      // v0.19: "a moment ago" also needs the car in about the same place on screen, and
+      // Live mode (strict = true) skips it: there you move car to car within seconds.
+      find(look, print = null, t = performance.now(), { box = null, strict = false } = {}) {
         const live = cars.filter((e) => t - e.at < KEEP_MS && (e.pending || e.car));
-        const recent = live.filter((e) => t - e.seen < RECENT_MS && samePrint(e.print, print) && similar(e.look, look)).sort((a, b) => printParts(a.print, print).color - printParts(b.print, print).color);
+        const near = (e) => !box || !e.box || Math.abs(e.box.x + e.box.w / 2 - box.x - box.w / 2) < 0.25 * Math.max(e.box.w, box.w) && Math.abs(e.box.y + e.box.h / 2 - box.y - box.h / 2) < 0.25 * Math.max(e.box.h, box.h);
+        const recent = strict ? [] : live.filter((e) => t - e.seen < RECENT_MS && near(e) && samePrint(e.print, print) && similar(e.look, look)).sort((a, b) => printParts(a.print, print).color - printParts(b.print, print).color);
         if (recent.length) return { entry: recent[0], recent: true };
         const older = live.filter((e) => samePrint(e.print, print, true) && similar(e.look, look, true));
         return older.length === 1 ? { entry: older[0], recent: false } : null;
       },
+      // v0.19 floating name tags: strict match only (colour, outline and appearance),
+      // and only when exactly one scanned car fits. Returns a short label or null.
+      recognize(look, print, t = performance.now()) {
+        const hits = cars.filter((e) => e.car && t - e.at < KEEP_MS && samePrint(e.print, print, true) && similar(e.look, look, true));
+        if (hits.length !== 1) return null;
+        const c = hits[0].car;
+        return { name: labelFor(c), tier: rarity(c) };
+      },
       // The locked car is still in view: keep its "recently seen" clock fresh.
-      seen(e) {
-        if (e) e.seen = performance.now();
+      seen(e, box = null) {
+        if (e) {
+          e.seen = performance.now();
+          if (box) e.box = box;
+        }
       },
       clear() {
         cars.forEach(drop);
@@ -3601,6 +3643,25 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     let model = null, mode = null, session = 0, sequence = 0, timer;
     let selected = null, active = null, pendingVin = null;
     let armed = false, aimSample = null, aimStarted = 0, frames = null;
+    let liveMode = false, offCenter = 0;
+    try {
+      liveMode = localStorage.getItem("car-hud-live") === "on";
+    } catch {
+    }
+    const liveReady = () => liveMode && !!model && !!mode?.origin && budget.available && !pendingVin;
+    function setLive(on) {
+      liveMode = on;
+      try {
+        localStorage.setItem("car-hud-live", on ? "on" : "off");
+      } catch {
+      }
+      el("live-toggle").setAttribute("aria-pressed", String(on));
+      if (!on && armed && !active) disarm();
+      status(on ? mode?.origin ? "Live mode on. Hold a car in the middle of the view." : "Live mode needs Live ID. Open ID setup." : "Live mode off. Tap a car to scan it.");
+      updateControls();
+    }
+    el("live-toggle").setAttribute("aria-pressed", String(liveMode));
+    el("live-toggle").addEventListener("click", () => setLive(!liveMode));
     let lastAimMediaTime = -1, waitingForPicture = false;
     let scout = null;
     const SCOUT_MS = 1200;
@@ -3807,7 +3868,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     function guard(strict = false) {
       if (!model) return;
       const t = now2();
-      if (armed && t - aimStarted > 15e3) {
+      if (armed && !liveMode && t - aimStarted > 15e3) {
         disarm();
         status("Hands-free expired. No frame sent.");
       }
@@ -3854,7 +3915,8 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       let source;
       const live = () => id === session && intent === sequence && active === subject && !!model && !document.hidden;
       try {
-        if (subject?.searching && now2() - subject.searching.since > SEARCH_MS) {
+        const searchMs = liveMode && (subject?.car || subject?.remembered) ? 1500 : SEARCH_MS;
+        if (subject?.searching && now2() - subject.searching.since > searchMs) {
           lose(subject, subject.searching.reason);
           return;
         }
@@ -3876,7 +3938,16 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         let boxes = await detect(model, source, sameSampling, live);
         if (!live() || !boxes) return;
         scout = { boxes, at: now2() };
-        picker.render(boxes, subject && !subject.searching ? subject.lock.overlay : null);
+        let names2 = null;
+        if (garage.size) {
+          const seen = sample(source);
+          names2 = boxes.map((b) => {
+            if (b.kind === "person") return null;
+            const o = observe(seen, inspectBox(boxes, b, false, void 0, true), at);
+            return o.look ? garage.recognize(o.look, o.print) : null;
+          });
+        }
+        picker.render(boxes, subject && !subject.searching ? subject.lock.overlay : null, names2);
         if (detailed && canFocus(boxes, true, now2() - at)) {
           const prior = capture.latest.box;
           const point = followTap(subject.focusTap, prior);
@@ -3892,7 +3963,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         if (subject?.searching) {
           const found = reacquire(subject, frame, boxes, at);
           if (found?.lock) resume(subject, found.lock);
-          else if (found?.other || now2() - subject.searching.since > SEARCH_MS) lose(subject, subject.searching.reason);
+          else if (found?.other || now2() - subject.searching.since > (liveMode && (subject.car || subject.remembered) ? 1500 : SEARCH_MS)) lose(subject, subject.searching.reason);
         } else if (subject) {
           const finished = now2();
           const next = updateTrack(subject.lock, frame, boxes, at, finished, capture, subject.lastMediaTime);
@@ -3906,9 +3977,24 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
             return;
           }
           subject.lock = next.lock;
-          garage.seen(subject.memo);
+          garage.seen(subject.memo, subject.lock.latest.box);
+          if (liveMode && !subject.searching && (subject.car || subject.remembered) && !selected) {
+            const c = center(subject.lock.latest.box);
+            const away = Math.abs(c.x - W / 2) > W * 0.34 || Math.abs(c.y - H / 2) > H * 0.34;
+            offCenter = away ? offCenter || now2() : 0;
+            if (offCenter && now2() - offCenter > 600) {
+              offCenter = 0;
+              release("Live mode: next car…", true);
+              return;
+            }
+          }
           guard();
           if (active === subject) autoSecond(subject);
+        } else if (!armed && liveReady() && !selected && !picker.touching) {
+          aimStarted = now2();
+          armed = true;
+          aimSample = null;
+          updateControls();
         } else if (!armed) {
           vinCheck(frame, boxes, at);
         } else if (armed) {
@@ -3921,7 +4007,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       } finally {
         if (source) source.width = 0;
         if (id === session && model) {
-          const idle = !active && !armed && !selected;
+          const idle = !active && !armed && !selected && !liveMode;
           const delay2 = idle ? 320 : Math.max(40, Math.min(165, 252 - (now2() - started)));
           timer = setTimeout(() => track(id), delay2);
         }
@@ -4032,14 +4118,16 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       }
     }
     const AUTO_SECOND_SHIFT = 5, AUTO_SECOND_RESERVE = 4;
+    const autoTried = /* @__PURE__ */ new WeakSet();
     function autoSecond(subject) {
       const car = subject.car;
-      if (!el("auto-second").checked || !car || car.source !== "camera" || car.views !== 1 || subject.autoSecond || selected || !mode?.origin || subject.lock.paused || subject.searching || subject.waiting || ID_LIMIT - budget.used <= AUTO_SECOND_RESERVE || !budget.available || now2() - (subject.shownAt || 0) < 1200) return;
+      if (!el("auto-second").checked || !car || car.source !== "camera" || car.views !== 1 || subject.autoSecond || autoTried.has(car) || selected || !mode?.origin || subject.lock.paused || subject.searching || subject.waiting || ID_LIMIT - budget.used <= AUTO_SECOND_RESERVE || !budget.available || now2() - (subject.shownAt || 0) < 1200) return;
       const span = car.years ? car.years.year_to - car.years.year_from : 99;
       if (car.certainty === "high" && span <= 3) return;
       const look = subject.lock.latest.look;
       if (!look || residual(subject.lock.origin.luma, look.luma) < AUTO_SECOND_SHIFT) return;
       subject.autoSecond = true;
+      autoTried.add(car);
       void select(center(subject.lock.latest.box), { second: subject, automaticSecond: true });
     }
     function begin(detector) {
@@ -4125,7 +4213,8 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       const vin2 = pendingVin, current = mode;
       const shape = el("shape-test").checked;
       const auto = !!automatic;
-      if (auto && (!armed || !current?.origin || !budget.automatic)) return;
+      const handsFree = auto && !liveMode;
+      if (auto && (!armed || !current?.origin || !(liveMode ? budget.available : budget.automatic))) return;
       if (second && (second !== active || second.lock.paused || second.car?.source !== "camera" || second.car.views !== 1)) return;
       invalidate();
       const ticket = selected = { controller: new AbortController(), posted: false, usingVin: !!vin2 };
@@ -4223,7 +4312,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
           historyEntry("Demo Sedan", "Simulated result. No frame sent.");
           return;
         }
-        const match = !second && !fresh && el("remember-cars").checked && garage.find(obs.look, obs.print);
+        const match = !second && !fresh && el("remember-cars").checked && garage.find(obs.look, obs.print, void 0, { box: obs.box, strict: liveMode });
         if (match) {
           const known = match.entry;
           active.memo = known;
@@ -4237,7 +4326,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
           updateControls();
           return;
         }
-        if (!budget.available || auto && !budget.automatic) {
+        if (!budget.available || handsFree && !budget.automatic) {
           stage("limit");
           status("App scan cap reached: " + budget.used + " of " + ID_LIMIT + " scans used on this page. Reload the page to reset. This is the app's own limit, not Cloudflare.");
           historyEntry("Limit reached", "No frame sent.");
@@ -4256,7 +4345,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         guard(true);
         if (!valid() || !active || active.lock.paused) return;
         if (now2() - at > MAX_AGE_MS) return reject("stale");
-        if (!budget.reserve(auto)) return reject("stale");
+        if (!budget.reserve(handsFree)) return reject("stale");
         showBudget(budget);
         ticket.posted = true;
         memo = second ? second.memo || null : garage.add(obs.look, image, obs.print);
