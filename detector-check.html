@@ -1,0 +1,402 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-X+wTIt1sov76hINYUDDr2a9RTpNF5TKVR8RMS3aIEdo=' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com data: blob:; img-src blob: data:; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Car HUD detector check · 0.20.1-lab.1</title>
+<style>body{font:16px -apple-system,system-ui,sans-serif;background:#0c1014;color:#e9fbff;padding:20px}button{font-size:18px;padding:12px 18px;border-radius:10px}pre{white-space:pre-wrap;font-size:15px}</style>
+</head><body><h1>Detector check</h1><p>Runs the real car detector once under the app's security policy. No camera.</p>
+<button id="go" type="button">Run check</button><pre id="out"></pre><script>
+(() => {
+  // src/app/geometry.mjs
+  var W = 160;
+  var H = 200;
+  var RETICLE = Object.freeze({ x: W * 0.5, y: H * 0.56 });
+  var clamp = (v, min, max) => Math.max(min, Math.min(v, max));
+  function detectionBoxes(items, width, height, threshold) {
+    const boxes = [];
+    for (const item of items) {
+      if (!["car", "bus", "truck"].includes(item?.class) || !Array.isArray(item.bbox) || item.bbox.length !== 4 || !item.bbox.every(Number.isFinite) || !Number.isFinite(item.score) || item.score < threshold || item.score > 1) continue;
+      const [x, y, w, h] = item.bbox;
+      const left = clamp(x * W / width, 0, W), top = clamp(y * H / height, 0, H);
+      const right = clamp((x + w) * W / width, 0, W), bottom = clamp((y + h) * H / height, 0, H);
+      const box = {
+        x: left,
+        y: top,
+        w: right - left,
+        h: bottom - top,
+        kind: item.class === "person" ? "person" : "vehicle",
+        score: item.score
+      };
+      if (box.w > 0 && box.h > 0) boxes.push(box);
+    }
+    return boxes;
+  }
+
+  // src/app/frames.mjs
+  function canvas(w, h) {
+    const el = document.createElement("canvas");
+    el.width = w;
+    el.height = h;
+    return el;
+  }
+  function brighten(data) {
+    let sum = 0, n = 0;
+    for (let i = 0; i < data.length; i += 64) {
+      sum += data[i] + 2 * data[i + 1] + data[i + 2];
+      n += 4;
+    }
+    const mean = sum / n;
+    if (mean >= 85) return false;
+    const g = Math.max(0.45, Math.log(110 / 255) / Math.log(Math.max(8, mean) / 255));
+    const lut = new Uint8ClampedArray(256);
+    for (let v = 0; v < 256; v++) lut[v] = 255 * Math.pow(v / 255, g);
+    for (let i = 0; i < data.length; i += 4) {
+      data[i] = lut[data[i]];
+      data[i + 1] = lut[data[i + 1]];
+      data[i + 2] = lut[data[i + 2]];
+    }
+    return true;
+  }
+  function forDetector(source, full) {
+    const frame = canvas(full ? 320 : source.width, full ? 400 : source.height);
+    const ctx = frame.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(source, 0, 0, frame.width, frame.height);
+    if (!ctx.getImageData) return full ? frame : source;
+    let pixels;
+    try {
+      pixels = ctx.getImageData(0, 0, frame.width, frame.height);
+    } catch {
+      return full ? frame : source;
+    }
+    if (brighten(pixels.data)) ctx.putImageData(pixels, 0, 0);
+    else if (!full) return source;
+    return frame;
+  }
+
+  // src/app/detector-assets.mjs
+  var wasm = "https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-wasm@4.22.0/dist/";
+  var graph = "https://storage.googleapis.com/tfjs-models/savedmodel/ssdlite_mobilenet_v2/";
+  var DETECTOR_SCRIPTS = [
+    "https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js",
+    wasm + "tf-backend-wasm.min.js",
+    "https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"
+  ];
+  var DETECTOR_FILES = /* @__PURE__ */ new Map([
+    [DETECTOR_SCRIPTS[2], "8875b8c1bb57723990c9d6506226e0e51cd21b8b6943eb53201086096de52df5"],
+    [graph + "group1-shard1of5", "0e7af0f713e98521252321f7f84892c31cefccccec3ac64c84e5065b75ed5646"],
+    [graph + "group1-shard2of5", "74cc6cfc2c4510c9cd81b8ad4cebf6f6a8f305119bb365ce0eb96276da38519a"],
+    [graph + "group1-shard3of5", "50383033f893eae136392a403e8f70ade5efd90867df5695c4ca5ac640e14f38"],
+    [graph + "group1-shard4of5", "d856dc534c780068bbf6c666ce1516df2c8433d87578aa31fcdf197de7058cc2"],
+    [graph + "group1-shard5of5", "3d356f1fb6dfca6af78c56db34d9326706d0196e303f9de6b04f236ca79ed309"],
+    [graph + "model.json", "3770b2528339b1e3340cb74360e1e40401816b009779aeb8d0cce3a4353ea3a9"],
+    [DETECTOR_SCRIPTS[1], "691bbec0ef8b5a7f17f212e9c5d85832030f90d030b46e99acb4dea1fb16f009"],
+    [DETECTOR_SCRIPTS[0], "300dfae273d20b4046f46a06d735688f03675a807561e9bcb5f664eb2f3d2831"],
+    [wasm + "tfjs-backend-wasm-simd.wasm", "77ebb28a6d34f371dbbf2086b7f2de8994acd8ea5a3cf1fa24d2c26c840cac7b"],
+    [wasm + "tfjs-backend-wasm-threaded-simd.wasm", "c052228d4bef185c27bbe59a9e029570c78bbb9f08b3cb46b597851650373de2"],
+    [wasm + "tfjs-backend-wasm.wasm", "70a5d516060464e5269f01c74bac1772d6b8ab6cb612acf16b5cdaf61f78d892"]
+  ]);
+
+  // src/app/detector-worker.mjs
+  async function assetBytes(url, signal) {
+    const hash = DETECTOR_FILES.get(url);
+    if (!hash) throw Error("Unrecognized detector asset");
+    const response = await fetch(url, {
+      credentials: "omit",
+      mode: "cors",
+      signal,
+      referrerPolicy: "no-referrer",
+      redirect: "error"
+    });
+    if (!response.ok) throw Error("Detector asset unavailable");
+    const bytes = await response.arrayBuffer();
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    const actual = Array.from(new Uint8Array(digest), (v) => v.toString(16).padStart(2, "0")).join("");
+    if (actual !== hash) throw Error("Detector integrity check failed");
+    return bytes;
+  }
+  function localAssets() {
+    const files = /* @__PURE__ */ new Map();
+    let key = 0;
+    self.fetch = (resource, options) => {
+      const url = typeof resource === "string" ? resource : resource.url;
+      if ((options?.method || "GET") !== "GET") return Promise.reject(Error("Unexpected method"));
+      return new Promise((resolve, reject) => {
+        const id = ++key;
+        files.set(id, { resolve, reject });
+        self.postMessage({ kind: "asset", id, url });
+      });
+    };
+    self.addEventListener("message", ({ data }) => {
+      if (data?.kind !== "asset") return;
+      const request = files.get(data.id);
+      files.delete(data.id);
+      if (request) request.resolve(new Response(data.bytes, {
+        status: 200,
+        headers: { "Content-Type": data.type }
+      }));
+    });
+  }
+  function detectorThread() {
+    let model;
+    async function infer({ pixels, width, height }) {
+      if (width * height * 4 !== pixels.length || width > 320 || height > 400) throw Error("Bad frame");
+      const rgb = new Int32Array(width * height * 3);
+      for (let s = 0, t = 0; s < pixels.length; s += 4) {
+        rgb[t++] = pixels[s];
+        rgb[t++] = pixels[s + 1];
+        rgb[t++] = pixels[s + 2];
+      }
+      const input = self.tf.tensor3d(rgb, [height, width, 3], "int32");
+      try {
+        return await model.detect(input, 20, 0.32);
+      } finally {
+        input.dispose();
+      }
+    }
+    self.addEventListener("message", async ({ data }) => {
+      const { kind, id } = data;
+      if (kind === "asset") return;
+      try {
+        if (kind === "initialize") {
+          const tf = self.tf;
+          tf.wasm.setWasmPaths(data.wasm);
+          tf.wasm.setThreadsCount(1);
+          if (!await tf.setBackend("wasm")) throw Error("WASM unavailable");
+          await tf.ready();
+          model = await self.cocoSsd.load({ base: "lite_mobilenet_v2" });
+          await infer({ width: 320, height: 400, pixels: new Uint8ClampedArray(320 * 400 * 4) });
+          self.postMessage({ kind: "ready", id });
+        } else if (kind === "frame" && model) {
+          const items = await infer(data);
+          self.postMessage({ kind: "boxes", id, items });
+        }
+      } catch {
+        self.postMessage({ kind: "error", id });
+      }
+    });
+  }
+  async function startDetectorWorker() {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    let worker, blob, open = true, pending = null, key = 0, timer;
+    function close(error = Error("Local detector stopped")) {
+      if (!open) return;
+      open = false;
+      controller.abort();
+      clearTimeout(timer);
+      worker?.terminate();
+      if (blob) URL.revokeObjectURL(blob);
+      if (pending) pending.reject(error);
+      pending = null;
+    }
+    function ask(data, transfer, limit) {
+      if (!open || pending) return Promise.reject(Error("Detector unavailable"));
+      return new Promise((resolve, reject) => {
+        const id = ++key;
+        pending = { id, kind: data.kind, resolve, reject };
+        clearTimeout(timer);
+        timer = setTimeout(() => close(Error("Detector timed out")), limit);
+        try {
+          worker.postMessage({ ...data, id }, transfer);
+        } catch {
+          close();
+        }
+      });
+    }
+    timer = setTimeout(() => close(Error("Detector files timed out")), 22e3);
+    try {
+      const scripts = await Promise.all(DETECTOR_SCRIPTS.map((url) => assetBytes(url, signal)));
+      if (!open) throw Error("Startup canceled");
+      const code = [
+        "(" + localAssets.toString() + ")();\n",
+        ...scripts.flatMap((body) => [body, "\n;\n"]),
+        "(" + detectorThread.toString() + ")();\n"
+      ];
+      blob = URL.createObjectURL(new Blob(code, { type: "text/javascript" }));
+      worker = new Worker(blob, { name: "Car HUD local detector" });
+      worker.onerror = (e) => {
+        e.preventDefault();
+        close(Error("Detector worker unavailable"));
+      };
+      worker.onmessageerror = () => close();
+      worker.onmessage = async ({ data }) => {
+        if (!pending || !open) return;
+        if (data.kind === "asset") {
+          if (pending.kind !== "initialize" || typeof data.url !== "string" || DETECTOR_SCRIPTS.includes(data.url)) return close();
+          try {
+            const bytes = await assetBytes(data.url, signal);
+            if (!open || pending?.kind !== "initialize") return;
+            const type = data.url.endsWith(".wasm") ? "application/wasm" : data.url.endsWith(".json") ? "application/json" : "application/octet-stream";
+            worker.postMessage({ kind: "asset", id: data.id, bytes, type }, [bytes]);
+          } catch (err) {
+            close(err);
+          }
+          return;
+        }
+        if (data.id !== pending.id || (pending.kind === "initialize" ? data.kind !== "ready" : data.kind !== "boxes" || !Array.isArray(data.items))) return close();
+        clearTimeout(timer);
+        const done = pending;
+        pending = null;
+        done.resolve(data.items);
+      };
+      await ask({ kind: "initialize", wasm: "https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-wasm@4.22.0/dist/" }, [], 45e3);
+      URL.revokeObjectURL(blob);
+      blob = null;
+      return {
+        background: true,
+        get closed() {
+          return !open;
+        },
+        dispose: () => close(),
+        detect(canvas2) {
+          const { width, height } = canvas2;
+          const pixels = canvas2.getContext("2d").getImageData(0, 0, width, height).data;
+          return ask({ kind: "frame", pixels, width, height }, [pixels.buffer], 1e3);
+        }
+      };
+    } catch (err) {
+      close();
+      throw err;
+    }
+  }
+
+  // src/app/detector.mjs
+  var loading;
+  var queue = Promise.resolve();
+  function script(url, integrity) {
+    return new Promise((resolve, reject) => {
+      const el = document.createElement("script");
+      el.src = url;
+      el.integrity = "sha384-" + integrity;
+      el.crossOrigin = "anonymous";
+      const fail = () => {
+        clearTimeout(timer);
+        el.remove();
+        reject(Error("Detector script unavailable"));
+      };
+      const timer = setTimeout(fail, 18e3);
+      el.onload = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      el.onerror = fail;
+      document.head.append(el);
+    });
+  }
+  async function deadline(task, ms) {
+    let timer;
+    try {
+      return await Promise.race([task, new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Error("Detector timed out")), ms);
+      })]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  var WASM = "https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-wasm@4.22.0/dist/";
+  async function chooseBackend(tf) {
+    await tf.ready?.();
+    if (!window.WebAssembly || !["cpu", "webgl"].includes(tf.getBackend?.())) return;
+    if (!tf.wasm) await script(
+      WASM + "tf-backend-wasm.min.js",
+      "8zJmraBl5B7v26aoZux6x4HhlWKyW2wD1RVC4LUkQxHS99ATPEvmsTL6D44t0Acv"
+    );
+    tf.wasm.setWasmPaths(WASM);
+    tf.wasm.setThreadsCount(1);
+    if (!await deadline(tf.setBackend("wasm"), 18e3) || tf.getBackend() !== "wasm")
+      throw Error("Local inference backend unavailable");
+  }
+  async function warmDetector(model) {
+    for (const [w, h] of [[320, 400], [256, 320]]) {
+      const blank = document.createElement("canvas");
+      blank.width = w;
+      blank.height = h;
+      await deadline(model.detect(blank, 20, 0.32), 9e3);
+    }
+    return model;
+  }
+  var backend;
+  function loadDetector() {
+    if (loading && backend) document.documentElement.dataset.detector = backend;
+    if (!loading) loading = (async () => {
+      if (!window.tf && window.Worker && window.WebAssembly && window.crypto?.subtle) {
+        try {
+          const model2 = await startDetectorWorker();
+          document.documentElement.dataset.detector = backend = "worker-wasm";
+          return model2;
+        } catch (error) {
+          if (error.message === "Detector integrity check failed") throw error;
+          document.documentElement.dataset.detector = "foreground";
+        }
+      }
+      if (!window.tf) await script(
+        "https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js",
+        "vE8hbVJ4lezako5rlvE7bY0BVzWlFhZncPlckrqNwcUQpVtgbENTgZ8TBbnPjZre"
+      );
+      await chooseBackend(window.tf);
+      if (!window.cocoSsd) await script(
+        "https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js",
+        "7qLdgfEQyO9ZQi9ArRHigK+IBto4XPk468jAqc+fnsXaZIcMAhQeLwzggRK7aESl"
+      );
+      const model = await deadline(window.cocoSsd.load({ base: "lite_mobilenet_v2" }), 45e3);
+      document.documentElement.dataset.detector = backend = "foreground-" + (window.tf.getBackend?.() || "local");
+      try {
+        return await warmDetector(model);
+      } catch (error) {
+        model.dispose?.();
+        throw error;
+      }
+    })().catch((err) => {
+      loading = null;
+      throw err;
+    });
+    return loading;
+  }
+  async function detect(model, source, full, valid) {
+    let expired = false;
+    const task = queue.then(async () => {
+      if (expired || !valid()) return null;
+      const canvas2 = forDetector(source, full);
+      const detections = await model.detect(canvas2, 20, 0.32);
+      return valid() && !expired ? detectionBoxes(detections, canvas2.width, canvas2.height, 0.32) : null;
+    });
+    queue = task.catch(() => null);
+    try {
+      return await deadline(task, full ? 1200 : 1050);
+    } finally {
+      expired = true;
+      if (model.closed) loading = null;
+    }
+  }
+
+  // src/app/selftest.mjs
+  var out = document.getElementById("out");
+  var log = (s) => {
+    out.textContent += s + "\n";
+  };
+  var blocked = [];
+  document.addEventListener("securitypolicyviolation", (e) => blocked.push(e.violatedDirective + " " + (e.blockedURI || "")));
+  document.getElementById("go").addEventListener("click", async () => {
+    document.getElementById("go").disabled = true;
+    const t0 = performance.now();
+    log("Loading the real detector…");
+    try {
+      const model = await loadDetector();
+      log("Loaded in " + Math.round(performance.now() - t0) + " ms · engine: " + (document.documentElement.dataset.detector || "?"));
+      const c = document.createElement("canvas");
+      c.width = 320;
+      c.height = 400;
+      const g = c.getContext("2d");
+      g.fillStyle = "#6b7177";
+      g.fillRect(0, 0, 320, 400);
+      const t1 = performance.now();
+      const boxes = await detect(model, c, false, () => true);
+      log("Ran one pass in " + Math.round(performance.now() - t1) + " ms · " + (Array.isArray(boxes) ? boxes.length + " boxes (0 expected on a blank picture)" : "no result"));
+      log(blocked.length ? "Policy blocked: " + blocked.join(", ") : "Policy blocked nothing.");
+      log(Array.isArray(boxes) && !blocked.length ? "PASS ✅" : "FAIL ❌");
+    } catch (err) {
+      log("Error: " + (err?.message || err));
+      log(blocked.length ? "Policy blocked: " + blocked.join(", ") : "Policy blocked nothing.");
+      log("FAIL ❌");
+    }
+  });
+})();
+</script></body></html>

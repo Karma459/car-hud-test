@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1014">
 <meta name="referrer" content="no-referrer">
-<title>Car HUD · 0.20.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Xo4+vlNOvNQnMwG8DHjds7SQB3BTWU+oPWCCiRSFORM=' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com data: blob:; img-src blob: data:; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.20.1-lab.1</title>
 <style>
 * {box-sizing: border-box}
 :root {
@@ -367,7 +368,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.20.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.20.1-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -533,7 +534,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.20.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.20.1-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -597,7 +598,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     "foreground-cpu": "Foreground CPU"
   };
   var modes = { local: "Local only", live: "Live ID enabled", demo: "Simulation", manual: "Manual assignment" };
-  var actions = { tap: "Tap", second: "Second view", auto: "Hands-free" };
+  var actions = { tap: "Tap", second: "Second view", auto: "Hands-free", live: "Live mode" };
   var failureKinds = {
     empty: "no vehicle",
     small: "too small",
@@ -794,7 +795,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.20.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.20.1-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -2404,6 +2405,8 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     const year = car.years ? yearText(car.years) + (state2 === "vin" ? "" : "?") : "Unconfirmed";
     const rows2 = [["Make", car.make + (state2 === "tentative" ? "?" : "")], ["Model", car.model + (state2 === "tentative" ? "?" : "")]];
     if (car.source === "camera" && car.trim) rows2.push(["Trim", car.trim + "?"]);
+    if (car.source === "camera" && car.lookalike) rows2.push(["Could also be", car.lookalike + "?"]);
+    if (car.source === "camera" && car.ai) rows2.push(["Answered by", car.ai]);
     rows2.push(["Model year", year]);
     fields(page, rows2);
     const note = {
@@ -2934,7 +2937,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     let best = { box: prev, score: still, rank: still };
     const origin = center(prev);
     const step = Math.max(2, Math.min(5, Math.min(prev.w, prev.h) * 0.042));
-    for (const [stride, zoom] of [[step, 0.055], [step * 0.43, 0.024], [0.45, 0.012]]) {
+    for (const [stride, zoom] of [[step * 2.4, 0.08], [step, 0.055], [step * 0.43, 0.024], [0.45, 0.012]]) {
       const ref = best.box, pt = center(ref);
       for (const scale of [1, 1 - zoom, 1 + zoom]) {
         const w = ref.w * scale, h = ref.h * scale;
@@ -4211,7 +4214,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       const valid = () => sequence === serial && selected === ticket && !!model && current === mode && !document.hidden;
       const at = now2();
       let source, memo = null;
-      startReceipt(vin2 ? "manual" : current?.origin ? "live" : current?.demo ? "demo" : "local", auto ? "auto" : second ? "second" : "tap", at);
+      startReceipt(vin2 ? "manual" : current?.origin ? "live" : current?.demo ? "demo" : "local", auto ? liveMode ? "live" : "auto" : second ? "second" : "tap", at);
       try {
         const mediaTime = video.currentTime;
         source = freeze(video);
@@ -4513,6 +4516,21 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     el("one-scan").addEventListener("click", scanner2.toggleArm);
     el("live-setup").addEventListener("toggle", () => {
       if (el("live-setup").open) scanner2.disarm();
+    });
+    const restore = () => {
+      let code = "";
+      try {
+        code = localStorage.getItem("car-hud-access") || "";
+        el("worker").value ||= localStorage.getItem("car-hud-worker") || "";
+      } catch {
+      }
+      if (code && el("worker").value) {
+        el("access").value = code;
+        el("enable-vision").click();
+      } else select(null, "Local only", "Live ID off. Local tracking only.");
+    };
+    window.addEventListener("pageshow", (e) => {
+      if (e.persisted) restore();
     });
     if (saved && el("worker").value) {
       el("access").value = saved;
