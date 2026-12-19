@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-jbsQDasgvaVU8Z7ouHES4j92SnuQYeMiyVkyYEUmEaY=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.23.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-KLeZGCwbGjL8RDgmRUyKd019CqiHHXvM+Jfrng8qxN4=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.24.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -94,7 +94,7 @@ h1 svg {color:var(--xenon)}
 #intro span {font-size:14px; color:var(--dim); line-height:1.5}
 
 /* Live switch: a frosted pill like the Camera app's controls. */
-#live-toggle {position:absolute; left:10px; top:10px; z-index:6; min-height:32px; padding:6px 12px 6px 24px;
+#live-toggle {position:absolute; left:10px; bottom:10px; z-index:6; min-height:32px; padding:6px 12px 6px 24px;
   border-radius:16px; font-size:13px; font-weight:700; color:var(--ink);
   background:rgba(0,0,0,.45); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px)}
 #live-toggle::before {content:""; position:absolute; left:11px; top:50%; width:7px; height:7px; margin-top:-3.5px; border-radius:50%; background:#6b737a}
@@ -244,10 +244,12 @@ h1 svg {color:var(--xenon)}
 #tag-tier,.garage-card .tier {display:inline-block; width:max-content; font:700 11px/18px -apple-system,system-ui,sans-serif;
   padding:0 7px; border-radius:6px; color:#0b0c0e; background:#aab2ba; font-style:normal}
 #tag #tag-tier {display:inline-block; margin:0 0 5px; color:#0b0c0e}
-[data-tier="Uncommon"] {background:var(--ok) !important}
-[data-tier="Rare"] {background:#5aa9ff !important}
-[data-tier="Epic"] {background:#c084fc !important}
-[data-tier="Legendary"] {background:#ffc533 !important; animation:shine 2.4s ease-in-out infinite}
+/* Scoped to the chips: the camera outlines carry data-tier too, and an unscoped
+   rule painted them as solid green or blue boxes over the car (v0.19-v0.23 bug). */
+:is(#tag-tier,.tier)[data-tier="Uncommon"] {background:var(--ok)}
+:is(#tag-tier,.tier)[data-tier="Rare"] {background:#5aa9ff}
+:is(#tag-tier,.tier)[data-tier="Epic"] {background:#c084fc}
+:is(#tag-tier,.tier)[data-tier="Legendary"] {background:#ffc533; animation:shine 2.4s ease-in-out infinite}
 @keyframes shine {50% {filter:brightness(1.3)}}
 
 /* Spec bars read like a tachometer: lit segments, a marker for the estimate. */
@@ -398,7 +400,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
 }
 @media (prefers-reduced-motion:reduce) {
   /* decorative loops stop; the hold ring still fills, since it answers the finger */
-  #live-toggle::before,#hud *,#hud::before,#hud *::before,#hud *::after,#vin-hud::after,[data-tier],#hold-ring.held {animation:none !important}
+  #live-toggle::before,#hud *,#hud::before,#hud *::before,#hud *::after,#vin-hud::after,.tier,#tag-tier,#hold-ring.held {animation:none !important}
 }
 /* On the home screen the app runs full screen: let the header clear the status bar. */
 @media (display-mode:standalone) {
@@ -409,7 +411,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.23.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.24.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -494,7 +496,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     <input id="access" type="password" maxlength="256" autocomplete="off">
     <p>The Worker address and access code are remembered on this device only.</p>
     <label class="option"><input id="haptics" type="checkbox" checked autocomplete="off"> Haptics</label>
-    <p>Feel what the HUD is doing without looking: a click-by-click wind-up when you press and hold, a ka-chunk on lock, sonar pings while the AI works, a rattle as the name decrypts and a signature for its rarity, an engine rev when you open a card, 17 typewriter clicks for a VIN and an alarm for recalls. Needs iOS 18 or later.</p>
+    <p>Feel what the HUD is doing without looking: a click-by-click wind-up when you press and hold, a ka-chunk on lock, sonar pings while the AI works, a rattle as the name decrypts and a signature for its rarity, an engine rev when you open a card, 17 typewriter clicks for a VIN and an alarm for recalls. Works on Android phones and on iPhones with iOS 18 to 26.4: Apple blocked web haptics in iOS 26.5, so on newer iPhones these stay silent until Car HUD is a native app.</p>
     <div id="haptics-demo" class="feel"><span>Feel each one</span>
       <button type="button" data-feel="lock">Lock</button><button type="button" data-feel="ping">Sonar</button>
       <button type="button" data-feel="rattle">Answer</button><button type="button" data-feel="epic">Epic</button>
@@ -592,7 +594,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.23.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.24.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -853,7 +855,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.23.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.24.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -1951,18 +1953,17 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     return [...p, [end(p) + 60, hp >= 400 ? 3 : 2]];
   }
   function switchTick() {
-    if (!label) {
-      label = document.createElement("label");
-      label.setAttribute("aria-hidden", "true");
-      label.style.cssText = "position:fixed;left:-99px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden";
-      const box = document.createElement("input");
-      box.type = "checkbox";
-      box.tabIndex = -1;
-      box.setAttribute("switch", "");
-      label.append(box);
-      document.body.append(label);
-    }
+    const host = document.head || document.body;
+    label = document.createElement("label");
+    label.setAttribute("aria-hidden", "true");
+    label.style.display = "none";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.setAttribute("switch", "");
+    label.append(box);
+    host.append(label);
     label.click();
+    label.remove?.();
   }
   function play(pattern, { after = false } = {}) {
     if (!pattern?.length || !hapticsOn()) return;
@@ -1987,7 +1988,10 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
       return;
     }
     for (const [t, w] of pattern)
-      for (let k = 0; k < w; k++) timers.push(setTimeout(switchTick, t + k * 28));
+      for (let k = 0; k < w; k++) {
+        if (t === 0 && k === 0) switchTick();
+        else timers.push(setTimeout(switchTick, t + k * 28));
+      }
   }
   function buzz(kind, options) {
     play(PATTERNS[kind], options);
@@ -2033,7 +2037,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
   }
 
   // src/app/presentation.mjs
-  var GLYPHS = "▓▒░#%&@$*+=<>/\\|01";
+  var GLYPHS = "#%&@$*+=<>/|01XZ";
   var decrypting = 0;
   function decrypt(id, label2) {
     const job = ++decrypting, target = el(id);
@@ -2124,7 +2128,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
     const label2 = car ? labelFor(car) : stage2;
     const year = car?.source === "demo" ? "Simulated" : modelYear(car);
     let data = car ? evidenceLabel(car) : "Local lock";
-    if (car?.years) data = car.source === "vin" ? year : year + " · " + evidenceLabel(car);
+    if (car?.years) data = car.source === "vin" ? year : year + (car.source === "camera" && car.ai ? " · " + car.ai : "");
     el("tag").dataset.kind = evidenceState(car);
     el("quick-id").disabled = false;
     text("quick-id", label2);
@@ -4416,7 +4420,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
       display(car, advice);
       historyEntry(labelFor(car), note + " " + (car.years ? (car.agreed ? "Two-view range " : "Guessed range ") + yearText(car.years) + "?" : "Year unconfirmed."));
     }
-    async function select(point, { automatic = null, second = null, automaticSecond = false, pick = null, fresh = false } = {}) {
+    async function select(point, { automatic = null, second = null, automaticSecond = false, pick = null, fresh = false, retried = false, expect = null } = {}) {
       if (!model || !ready(video) || video.paused || document.hidden) {
         if (armed) disarm();
         const failed = !model && document.documentElement.dataset.detector === "failed";
@@ -4481,6 +4485,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
         const obs = observe(selectionFrame, chosen, at2);
         if (!obs.look) return reject(obs.reason);
         if (auto && !sameAim(automatic, obs)) return reject("changed");
+        if (expect && !similar(expect, obs.look)) return reject("changed");
         let duplicate = false;
         if (second) {
           const before = second.lock.latest;
@@ -4494,10 +4499,11 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
         if (!valid()) return;
         if (!frames?.fresh(now2(), after) || now2() - at2 > MAX_AGE_MS) return reject("stale");
         const liveFrame = sample(video);
+        const again = () => !retried && !auto && !second && valid() ? select(point, { pick, fresh, retried: true, expect: obs.look }) : reject("changed");
         const raw = checkLive(startTrack(obs, selectionFrame, mediaTime), liveFrame, now2());
-        if (!raw.lock) return reject("changed");
+        if (!raw.lock) return again();
         const verified = verifyFrame(raw.lock, liveFrame, now2(), video.currentTime);
-        if (!verified.lock) return reject("changed");
+        if (!verified.lock) return again();
         active = {
           lock: verified.lock,
           car: null,
