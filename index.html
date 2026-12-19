@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-45t6slHznxyLK042p6tvLmg05Tm5b7965IzooVuxoAc=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.25.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-RQofeUpB/UVa6zBRYLtd1c0QQvzx9cwt4ppD6LGv9Zo=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.26.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -220,6 +220,18 @@ h1 svg {color:var(--xenon)}
   color:#06121c; background:var(--xenon); padding:0 8px; border-radius:6px}
 #vin-hud[data-state="wait"] #vin-hud-label {background:var(--guess)}
 #vin-hud[data-state="found"] #vin-hud-label {background:var(--ok)}
+/* v0.26 iPhone: a read VIN waits for your tap. */
+#vin-hud[data-state="confirm"] {pointer-events:auto; cursor:pointer; border:2px solid var(--ok); box-shadow:inset 0 0 40px rgba(76,217,138,.18)}
+#vin-hud[data-state="confirm"]::after {display:none}
+#vin-hud[data-state="confirm"] #vin-hud-label {background:var(--ok); animation:blink 1s steps(2) infinite}
+/* v0.26 iPhone: the answer arrives sealed; your tap decrypts it. */
+#tag[data-sealed] {box-shadow:inset 3px 0 0 var(--xenon), 0 0 0 1.5px var(--xenon), 0 0 22px rgba(168,216,255,.45); animation:sealed 1.1s ease-in-out infinite}
+#tag[data-sealed] #tag-name {font-family:var(--numbers); letter-spacing:.06em; color:var(--xenon)}
+#tag[data-sealed]::after {content:"Tap to decrypt"; display:block; margin-top:6px; font-size:12px; font-weight:700; color:var(--xenon)}
+@keyframes sealed {50% {box-shadow:inset 3px 0 0 var(--xenon), 0 0 0 1.5px var(--xenon), 0 0 6px rgba(168,216,255,.2)}}
+/* v0.26 haptic experiments */
+.lab {gap:8px}
+.lab select,.lab input {width:100%; margin:0}
 
 /* ---------- Below the camera: what's locked right now ---------- */
 #readout {margin:10px 0; padding:12px 14px; background:var(--graphite); border-radius:16px; overflow-wrap:anywhere}
@@ -417,7 +429,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.25.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.26.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -509,6 +521,12 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button type="button" data-feel="legendary">Legendary</button><button type="button" data-feel="rev">Rev</button>
       <button type="button" data-feel="vin">VIN</button><button type="button" data-feel="recall">Recall</button>
       <button type="button" data-feel="liveOn">Live on</button></div>
+    <div class="feel lab" id="haptics-lab"><span>Experiments for iPhone: spin or slide each one and tell me which ones you feel ticking.</span>
+      <select id="lab-select" aria-label="Experiment: picker list"><option>Car 1</option><option>Car 2</option><option>Car 3</option><option>Car 4</option><option>Car 5</option><option>Car 6</option><option>Car 7</option><option>Car 8</option></select>
+      <input id="lab-time" type="time" value="12:00" aria-label="Experiment: time wheel">
+      <input id="lab-range" type="range" min="0" max="10" step="1" value="5" list="lab-ticks" aria-label="Experiment: stepped slider">
+      <datalist id="lab-ticks"><option value="0"></option><option value="1"></option><option value="2"></option><option value="3"></option><option value="4"></option><option value="5"></option><option value="6"></option><option value="7"></option><option value="8"></option><option value="9"></option><option value="10"></option></datalist>
+    </div>
     <label class="option"><input id="shape-test" type="checkbox" autocomplete="off"> Shape-only test</label>
     <p>Requires a reported body feature. A model can still misidentify a vehicle.</p>
     <label class="option"><input id="hands-free" type="checkbox" autocomplete="off"> Allow hands-free arming</label>
@@ -600,7 +618,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.25.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.26.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -861,7 +879,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.25.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.26.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -1906,28 +1924,22 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     video.after(pad);
     return pad;
   }
-  var TAPPED = [
-    "#live-toggle",
-    "#release",
-    "#tag",
-    "#camera",
-    "#second",
-    "#capture",
-    "#quick-id",
-    "#vehicle-close",
-    "#car-next",
-    "#car-compare",
-    ".vehicle-tabs button",
-    ".feel button",
-    "#garage-compare"
-  ];
+  var tapOnly = () => IOS && hapticsOn();
+  function addSwitch(host) {
+    if (!IOS || !host || host.querySelector(":scope > .hx")) return;
+    if (getComputedStyle(host).position === "static") host.style.position = "relative";
+    host.append(realSwitch("hx"));
+  }
   function tickOnTap() {
     if (!IOS) return;
-    for (const host of document.querySelectorAll(TAPPED.join(","))) {
-      if (host.querySelector(":scope > .hx")) continue;
-      if (getComputedStyle(host).position === "static") host.style.position = "relative";
-      host.append(realSwitch("hx"));
-    }
+    document.querySelectorAll("button").forEach(addSwitch);
+    new MutationObserver((changes) => {
+      for (const change of changes) for (const node3 of change.addedNodes) {
+        if (node3.nodeType !== 1 || node3.classList?.contains("hx")) continue;
+        if (node3.matches("button")) addSwitch(node3);
+        node3.querySelectorAll?.("button").forEach(addSwitch);
+      }
+    }).observe(document.body, { childList: true, subtree: true });
   }
   function showSwitches(on) {
     document.documentElement.dataset.haptics = on ? "on" : "off";
@@ -2091,6 +2103,30 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   // src/app/presentation.mjs
   var GLYPHS = "#%&@$*+=<>/|01XZ";
   var decrypting = 0;
+  var sealed = null;
+  var scramble = (label2) => [...label2].map((c) => c === " " ? " " : GLYPHS[Math.random() * GLYPHS.length | 0]).join("");
+  function seal(label2, tier) {
+    sealed = { label: label2, tier };
+    el("tag").dataset.sealed = "true";
+    decrypting++;
+    el("tag-name").textContent = scramble(label2);
+  }
+  function unseal() {
+    if (!sealed) return false;
+    const { label: label2, tier } = sealed;
+    sealed = null;
+    delete el("tag").dataset.sealed;
+    decrypt("tag-name", label2);
+    play(answerPattern(tier));
+    return true;
+  }
+  if (typeof document !== "undefined") document.addEventListener("click", (e) => {
+    if (sealed && e.target?.closest?.("#tag")) {
+      e.stopPropagation();
+      e.preventDefault();
+      unseal();
+    }
+  }, true);
   function decrypt(id, label2) {
     const job = ++decrypting, target = el(id);
     if (!label2 || matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
@@ -2191,9 +2227,16 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     if (!car && stage2 === "Identifying…") sonarStart();
     else sonarStop();
     if (car && before === "scanning") {
-      decrypt("tag-name", label2);
-      play(answerPattern(tier));
+      if (tapOnly()) seal(label2, tier);
+      else {
+        sealed = null;
+        decrypt("tag-name", label2);
+        play(answerPattern(tier));
+      }
+    } else if (car && sealed?.label === label2) {
     } else {
+      sealed = null;
+      delete el("tag").dataset.sealed;
       decrypting++;
       markedName("tag-name", label2);
     }
@@ -2218,6 +2261,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   }
   function clearActive() {
     sonarStop();
+    sealed = null;
+    delete el("tag").dataset.sealed;
     el("checking-guide").hidden = true;
     el("hud").hidden = true;
     el("release").hidden = true;
@@ -4312,7 +4357,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       }
       const look = scene(frame);
       if (vinDone && residual(vinDone, look) < 25) {
-        vinHud("found");
+        if (!vinWaiting) vinHud("found");
         return;
       }
       vinDone = null;
@@ -4339,8 +4384,22 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       hold: "VIN DETECTED · HOLD STEADY",
       read: "READING VIN…",
       wait: "VIN NOT READ · MOVE CLOSER, LESS GLARE",
-      found: "VIN READ ✓"
+      found: "VIN READ ✓",
+      confirm: "VIN READ ✓ · TAP TO OPEN"
     };
+    let vinWaiting = null;
+    function openVin() {
+      if (!vinWaiting) return;
+      const { vin: vin2, timer: timer2 } = vinWaiting;
+      vinWaiting = null;
+      clearTimeout(timer2);
+      buzz("vin");
+      vinHud("found");
+      vinReader(vin2);
+      setTimeout(() => vinHud(null), 2500);
+    }
+    addSwitch(el("vin-hud"));
+    el("vin-hud").addEventListener("click", () => openVin());
     function vinHud(state2) {
       const box = el("vin-hud");
       if (!state2) {
@@ -4367,7 +4426,12 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           vinHud(null);
           return;
         }
-        if (vin2) {
+        if (vin2 && tapOnly()) {
+          vinDone = scene(sample(video));
+          vinHud("confirm");
+          status("VIN " + vin2 + " read. Tap the VIN box to open its report.");
+          vinWaiting = { vin: vin2, timer: setTimeout(openVin, 8e3) };
+        } else if (vin2) {
           vinHud("found");
           buzz("vin");
           vinDone = scene(sample(video));
