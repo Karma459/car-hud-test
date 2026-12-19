@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-as6vppGiB4S3ztdqqz52Q3A0CMcY1lIzjpQ/rl7HWqU=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.28.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-bMzNirdyhZS3wNH6PGPTxaK98J1ugHTGg+aAdj18W+I=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.29.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -79,7 +79,7 @@ h1 svg {color:var(--xenon)}
 
 /* ---------- Camera ---------- */
 #screen {
-  width:min(100%, max(230px, calc((100svh - 262px) * .8)));
+  width:min(100%, max(230px, calc((100svh - 290px) * .8)));   /* v0.29: 290 keeps Stop Camera on a 660-tall screen */
   aspect-ratio:4 / 5; position:relative; overflow:hidden; margin:0 auto;
   background:#0b0c0e; border-radius:22px; isolation:isolate;
   -webkit-touch-callout:none; -webkit-user-select:none; user-select:none}
@@ -183,11 +183,9 @@ h1 svg {color:var(--xenon)}
 #release {background:var(--glass); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); border-radius:12px}
 #release {right:10px; bottom:10px; font-size:14px; min-height:40px; padding:8px 14px}
 
-/* Re-acquiring a lost car: the tag stays, dimmed. */
+/* Re-acquiring a lost car (v0.29): the tag only says "Finding it again…", dimmed. */
 #hud[data-searching] #tag {opacity:.6; filter:saturate(.3)}
-#hud[data-searching] #tag::before {content:"Finding it again…"; position:absolute; left:10px; top:-24px;
-  font:600 12px/20px -apple-system,system-ui,sans-serif; color:var(--guess); background:#000b; padding:0 8px; border-radius:6px;
-  animation:blink .9s steps(2) infinite}
+#hud[data-searching] #tag-name {color:var(--guess); animation:blink .9s steps(2) infinite}
 #hud[data-searching] #lockbox {opacity:.5; animation:blink 1s steps(2) infinite}
 #hud[data-searching] #leader, #hud[data-searching] #anchor {opacity:.3}
 @keyframes blink {50% {opacity:.25}}
@@ -212,8 +210,8 @@ h1 svg {color:var(--xenon)}
   border:1.5px dashed rgba(168,216,255,.55); border-radius:10px}
 #vin-hud::after {content:""; position:absolute; left:0; right:0; height:2px; top:0;
   background:linear-gradient(90deg,transparent,var(--xenon),transparent); box-shadow:0 0 12px var(--xenon); animation:sweep 1.4s linear infinite}
-#vin-hud[data-state="hint"] {border-color:rgba(255,255,255,.3)} #vin-hud[data-state="hint"]::after {opacity:.3}
-#vin-hud[data-state="hold"],#vin-hud[data-state="read"] {border:2px solid var(--xenon); box-shadow:inset 0 0 30px rgba(168,216,255,.12)}
+#vin-hud[data-state="tap"] {border-color:rgba(255,255,255,.45)} #vin-hud[data-state="tap"]::after {opacity:.3}
+#vin-hud[data-state="read"] {border:2px solid var(--xenon); box-shadow:inset 0 0 30px rgba(168,216,255,.12)}
 #vin-hud[data-state="found"] {border:2px solid var(--ok)} #vin-hud[data-state="found"]::after {display:none}
 #vin-hud[data-state="wait"] {border-color:rgba(255,179,64,.7)} #vin-hud[data-state="wait"]::after {display:none}
 #vin-hud-label {position:absolute; left:8px; top:8px; font:700 12px/20px -apple-system,system-ui,sans-serif;
@@ -234,7 +232,7 @@ h1 svg {color:var(--xenon)}
 #quick-year {color:var(--dim); text-align:right; font-family:var(--numbers); font-variant-numeric:tabular-nums}
 #scans-left {margin:4px 0 0; font-size:13px; color:var(--dim); font-variant-numeric:tabular-nums}
 #scans-left:empty {display:none}
-#live-bars {margin-top:8px}
+
 
 /* Rarity: one small chip, coloured by tier. */
 #tag-tier,.garage-card .tier {display:inline-block; width:max-content; font:700 11px/18px -apple-system,system-ui,sans-serif;
@@ -417,7 +415,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.28.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.29.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -451,7 +449,6 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <div id="scan-stage" hidden></div>
       <p id="status" role="status">Start the camera to track a car locally.</p>
       <div class="result"><button id="quick-id" type="button" aria-haspopup="dialog" aria-controls="vehicle" aria-expanded="false" disabled>No active tag</button><span id="quick-year">Year unconfirmed</span></div>
-      <div id="live-bars" hidden></div>
       <p id="scans-left" aria-live="polite"></p>
     </section>
     <div class="actions">
@@ -497,17 +494,17 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     <p>A tick in your hand when you tap the camera or a button. On Android the HUD also plays rhythms: a wind-up while you hold, sonar while the AI works, a rattle as the name decrypts, a signature for its rarity and a VIN typewriter. Needs System Haptics on in iPhone Settings.</p>
     <label class="option"><input id="remember-cars" type="checkbox" checked autocomplete="off"> Remember scanned cars</label>
     <p>Pointing back at a car scanned on this page reuses its answer instead of spending a scan. Second view always asks again.</p>
-    <label class="option"><input id="auto-second" type="checkbox" checked autocomplete="off"> Automatic second view</label>
+    <label class="option"><input id="auto-second" type="checkbox" autocomplete="off"> Automatic second view</label>
     <p>After an unsure answer, one extra scan is taken when you move to a new angle of the same car, while more than 4 scans remain.</p>
     <label class="option">Second opinion <select id="second-ai" autocomplete="off">
+      <option value="off">Off</option>
       <option value="scout">Llama 4 Scout</option>
       <option value="qwen">Qwen 3.8</option>
-      <option value="off">Off</option>
     </select></label>
-    <p>A second AI looks at the same photo at the same time. The tag says when they agree, or shows both names when they don't. It doesn't use an extra scan.</p>
+    <p>A second AI looks at the same photo at the same time. The tag says when they agree, or shows both names when they don't. It costs one more AI call per scan.</p>
     <p id="ai-score">When you read a car's VIN after scanning it, each AI's answer is checked here.</p>
     <button id="ai-score-reset" type="button" hidden>Reset VIN checks</button>
-    <div class="actions"><button id="enable-vision" type="button" class="primary">Enable Live ID</button><button id="disable-vision" type="button">Turn off ID</button></div>
+    <div class="actions"><button id="enable-vision" type="button" class="primary">Enable Live ID</button><button id="disable-vision" type="button">Turn off ID</button><button id="forget-code" type="button">Forget code</button></div>
     <button id="demo-vision" type="button">Try simulated ID</button>
     <p id="vision-status" role="status">Live ID is off. No camera uploads.</p>
   </details>
@@ -548,7 +545,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.28.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.29.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -809,7 +806,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.28.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.29.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -917,7 +914,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   function detectionBoxes(items, width, height, threshold) {
     const boxes = [];
     for (const item of items) {
-      if (!["car", "bus", "truck"].includes(item?.class) || !Array.isArray(item.bbox) || item.bbox.length !== 4 || !item.bbox.every(Number.isFinite) || !Number.isFinite(item.score) || item.score < threshold || item.score > 1) continue;
+      if (!["car", "bus", "truck", "person"].includes(item?.class) || !Array.isArray(item.bbox) || item.bbox.length !== 4 || !item.bbox.every(Number.isFinite) || !Number.isFinite(item.score) || item.score < threshold || item.score > 1) continue;
       const [x, y, w, h] = item.bbox;
       const left = clamp(x * W / width, 0, W), top = clamp(y * H / height, 0, H);
       const right = clamp((x + w) * W / width, 0, W), bottom = clamp((y + h) * H / height, 0, H);
@@ -971,6 +968,17 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       { x: Math.max(n2.x, box.x), y: box.y + box.h, w: Math.min(n2.x + n2.w, box.x + box.w) - Math.max(n2.x, box.x), h: n2.y + n2.h - box.y - box.h }
     ];
     return bands.map((b) => clip(b, n2)).filter(Boolean);
+  }
+  var PERSON_COVER = 1 / 3;
+  function personMasks(rect, box, people = []) {
+    const masks = [];
+    for (const p of people) {
+      const part = clip(rect, p);
+      if (!part) continue;
+      if (intersection(box, p) > PERSON_COVER * area(box)) return null;
+      masks.push(clip(rect, { x: part.x - 2, y: part.y - 2, w: part.w + 4, h: part.h + 4 }));
+    }
+    return masks;
   }
   function inspectBox(boxes, box, auto = false, minor = MINOR_SHARE, explicit = false) {
     if (!box || box.kind === "person") return { reason: "empty" };
@@ -1080,6 +1088,15 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   }
   function key(v) {
     return typeof v === "string" ? v.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "") : "";
+  }
+  var words = (v) => String(v ?? "").toLowerCase().replace(/[-_/]+/g, " ").split(/\s+/).map(key).filter(Boolean);
+  var EXTRA = /^(?:\d{3,4}|hd|ld|se|sel|le|xle|lx|ex|exl|gt|lt|ltz|ls|sl|sv|xl|xlt|gxe|gle|base|limited|touring)$/;
+  function sameModel(a, b) {
+    const x = words(a), y = words(b);
+    if (!x.length || !y.length) return false;
+    if (x.join("") === y.join("")) return true;
+    const [short, long] = x.length <= y.length ? [x, y] : [y, x];
+    return short.every((w, i) => w === long[i]) && long.slice(short.length).every((w) => EXTRA.test(w));
   }
   function sameFamily(a, b) {
     return !!a && !!b && key(a.make) === key(b.make) && key(a.model) === key(b.model);
@@ -1478,7 +1495,11 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       if (expired2 || !valid()) return null;
       const canvas2 = forDetector(source, full);
       const detections = await model.detect(canvas2, 20, 0.32);
-      return valid() && !expired2 ? detectionBoxes(detections, canvas2.width, canvas2.height, 0.32) : null;
+      if (!valid() || expired2) return null;
+      const all = detectionBoxes(detections, canvas2.width, canvas2.height, 0.32);
+      const cars = all.filter((b) => b.kind !== "person");
+      cars.people = all.filter((b) => b.kind === "person");
+      return cars;
     });
     queue = task.catch(() => null);
     try {
@@ -1576,8 +1597,16 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     if (!raw || !SECOND_AIS.includes(raw.ai)) return null;
     const name = identity({ make: raw.make, model: raw.model });
     if (!name) return null;
-    const agree = key(name.make) === key(record.make) && (key(name.model) === key(record.model) || key(name.model).startsWith(key(record.model)) || key(record.model).startsWith(key(name.model)));
-    return { ai: raw.ai, make: name.make, model: name.model, agree };
+    const from = Number(raw.year_from), to = Number(raw.year_to), years = record.years;
+    const overlap2 = Number.isInteger(from) && Number.isInteger(to) && !!years && from <= years.year_to && to >= years.year_from;
+    const agree = key(name.make) === key(record.make) && sameModel(name.model, record.model) && overlap2;
+    return {
+      ai: raw.ai,
+      make: name.make,
+      model: name.model,
+      agree,
+      ...Number.isInteger(from) && Number.isInteger(to) ? { year_from: from, year_to: to } : {}
+    };
   }
   function lookalikeOf(observation, name) {
     const v = vehicleName(String(observation?.lookalike ?? ""), 40);
@@ -1709,14 +1738,13 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   var money = (n2) => "$" + (n2 >= 1e6 ? (n2 / 1e6).toFixed(1).replace(/\.0$/, "") + "M" : n2 >= 1e3 ? Math.round(n2 / 1e3) + "k" : n2);
   function rarity(car) {
     if (!car?.make) return null;
-    const value = car.value?.value_high ?? 0;
     const year = car.years?.year_to ?? 2020;
     const name = [car.model, car.trim].filter(Boolean).join(" ");
     let tier = 0;
-    if (NICHE.test(car.make) || value >= 25e3) tier = 1;
-    if (LUXURY.test(car.make) || value >= 45e3) tier = 2;
-    if (SPORT.test(car.make) || HOT.test(name) || value >= 8e4 || year < 1990) tier = Math.max(tier, 3);
-    if (EXOTIC.test(car.make) || value >= 18e4 || year < 1970) tier = 4;
+    if (NICHE.test(car.make)) tier = 1;
+    if (LUXURY.test(car.make)) tier = 2;
+    if (SPORT.test(car.make) || HOT.test(name) || year < 1990) tier = Math.max(tier, 3);
+    if (EXOTIC.test(car.make) || year < 1970) tier = 4;
     return TIERS[tier];
   }
   var usd = (v) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(v);
@@ -1728,22 +1756,15 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   function specBars(car) {
     const hp = middle(car?.details?.power, 40, 2e3);
     const accel = middle(car?.details?.accel, 1.5, 30);
-    const age = car?.years ? Math.max(0, (/* @__PURE__ */ new Date()).getFullYear() - (car.best_year ?? Math.round((car.years.year_from + car.years.year_to) / 2))) : null;
-    const today = hp && age != null ? Math.round(hp * (1 - Math.min(0.15, age * 0.01))) : null;
     const bars = [];
-    if (hp) bars.push({
-      label: "Power",
-      value: Math.round(hp) + " hp?",
-      fill: Math.min(1, hp / 700),
-      mark: today && today < hp ? today / 700 : null,
-      note: today && today < hp ? "≈" + today + " hp today (age est.)" : null
-    });
+    if (hp) bars.push({ label: "Power", value: Math.round(hp) + " hp?", fill: Math.min(1, hp / 700) });
     if (accel) bars.push({ label: "0–60", value: accel.toFixed(1) + " s?", fill: Math.max(0, Math.min(1, (12 - accel) / 9.5)) });
     if (car?.value) {
       const mid = (car.value.value_low + car.value.value_high) / 2;
       bars.push({
         label: "Worth",
         value: money(mid) + "?",
+        note: "AI estimate, not from listings",
         fill: Math.max(0, Math.min(1, Math.log10(mid / 2e3) / Math.log10(500)))
       });
     }
@@ -1798,7 +1819,16 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   function addSwitch(host) {
     if (!IOS || !host || host.querySelector(":scope > .hx")) return;
     if (getComputedStyle(host).position === "static") host.style.position = "relative";
-    host.append(realSwitch("hx"));
+    const box = realSwitch("hx");
+    box.addEventListener("click", (event) => {
+      if (host.disabled) {
+        event.stopPropagation();
+        event.preventDefault();
+        return;
+      }
+      if (host.type === "submit" && host.form) host.form.requestSubmit(host);
+    });
+    host.append(box);
   }
   function tickOnTap() {
     if (!IOS) return;
@@ -1991,7 +2021,14 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   var text = (id, value) => {
     el(id).textContent = value;
   };
-  var status = (message) => text("status", message);
+  var statusTimer = 0;
+  var status = (message, { fade = false } = {}) => {
+    clearTimeout(statusTimer);
+    text("status", message);
+    if (fade) statusTimer = setTimeout(() => {
+      if (el("status").textContent === message) text("status", "Tap one car to lock it.");
+    }, 8e3);
+  };
   function openPanel(id) {
     el(id).open = true;
     el(id).scrollIntoView({ block: "start" });
@@ -2085,12 +2122,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       el("tag-tier").textContent = tier;
       el("tag-tier").dataset.tier = tier;
     }
-    const bars = car ? barsNode(car) : null;
-    el("live-bars").replaceChildren(...bars ? [bars] : []);
-    el("live-bars").hidden = !bars?.childElementCount;
     text("tag-data", data);
     el("tag-guess").hidden = scanning;
-    text("tag-guess", car?.value ? "Worth ≈ " + money(car.value.value_low) + "–" + money(car.value.value_high) + " ?" : "Worth · unknown");
+    text("tag-guess", car?.value ? "AI worth ≈ " + money(car.value.value_low) + "–" + money(car.value.value_high) + " ?" : car?.source === "camera" && car.years ? "Tap for specs and worth" : "Worth unknown");
     el("release").hidden = false;
     el("second").disabled = !(car?.source === "camera" && car.views === 1);
   }
@@ -2121,8 +2155,6 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     text("tag-name", "");
     decrypting++;
     el("tag-tier").hidden = true;
-    el("live-bars").hidden = true;
-    el("live-bars").replaceChildren();
     delete el("hud").dataset.scan;
     delete el("tag").dataset.kind;
     text("tag-data", "");
@@ -2588,7 +2620,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         return id ? { variant: list.Results[0].VehicleDescription, row: (await json(API + "/SafetyRatings/VehicleId/" + id, signal))?.Results?.[0] } : null;
       })
     ]);
-    const out = {};
+    const out = { missing: [["recalls", recalls], ["complaints", complaints], ["stars", ratings]].filter(([, r]) => r.status !== "fulfilled").map(([k]) => k) };
+    if (out.missing.length === 3) return null;
     if (recalls.status === "fulfilled") out.recalls = (recalls.value?.results || []).slice(0, 30).map((r) => ({
       part: clean(r.Component),
       what: excerpt(r.Summary),
@@ -2657,6 +2690,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       n("h3", "Owner complaints · " + more.complaints.count),
       more.complaints.top.length ? table(more.complaints.top.map(([k, v]) => [k.toLowerCase().replace(/^./, (c) => c.toUpperCase()), v + " reports"])) : n("p", "No owner complaints on file.")
     );
+    const names2 = { recalls: "Recalls", complaints: "Owner complaints", stars: "Crash-test stars" };
+    for (const k of more?.missing || []) out.push(n("h3", names2[k] + " · unavailable"), n("p", "NHTSA didn't answer. Try again later.", "fine"));
     return out;
   }
   function renderReport(row, more = null) {
@@ -2731,16 +2766,18 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     found.promise.then((more) => {
       if (!box.isConnected) return;
       const parts = more ? safetyNodes(more, { vin: false }) : [];
-      const empty = more && !more.stars && !more.recalls?.length && !more.complaints?.count;
+      const empty = more && !more.missing?.length && !more.stars && !more.recalls?.length && !more.complaints?.count;
       box.replaceChildren(
         node("h3", "Safety for a " + found.year + " " + car.make + " " + car.model),
-        ...more ? empty ? [node("p", "No NHTSA records under the name “" + car.model + "”. NHTSA sometimes lists a model by sub-model (328i rather than 3 Series). A VIN check gives the exact list.", "fine")] : parts : [node("p", "Safety data unavailable right now.", "fine")]
+        ...more ? empty ? [node("p", "No NHTSA records under the name “" + car.model + "”. NHTSA sometimes lists a model by sub-model (328i rather than 3 Series). A VIN check gives the exact list.", "fine")] : parts : [node("p", "Safety data unavailable: NHTSA didn't answer. Try again later.", "fine")]
       );
     });
   }
   function specsPage(page, car) {
     const guess = car?.source === "camera" ? DETAIL_LABELS.filter(([k]) => car.details?.[k]) : [];
     if (guess.length) {
+      const bars = barsNode(car);
+      if (bars.childElementCount) page.append(bars);
       fields(page, guess.map(([k, label2]) => [label2, car.details[k] + "?"]));
       page.append(node("p", "AI estimate of typical specs for this model and years. Your car's trim and options may differ. Scan the VIN for official data.", "fine"));
       safetySection(page, car);
@@ -2772,7 +2809,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   }
   function evidencePage(page, car, pair) {
     if (car?.source === "vin") {
-      page.append(node("h3", "VIN supplied by you"), node("p", "NHTSA vPIC returned a clean decode. You manually assigned it to this lock. No camera image was sent to decode the VIN."));
+      page.append(node("h3", "VIN confirmed by you"), node("p", "NHTSA vPIC returned a clean decode for this VIN, and you confirmed it belongs to this car. Year, make, model and listed specs come from the VIN."));
     } else if (car?.source === "camera") {
       fields(page, car.observations.map((o, i) => ["View " + (i + 1), o.clues.join(" · ") || "No body clue reported"]));
       const check = guideFor(car);
@@ -2828,7 +2865,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       }
     }
   }
-  function createVehicleCard({ active, validate, changeChecks }) {
+  function createVehicleCard({ active, validate, changeChecks, opened = () => {
+  } }) {
     const dialog = el("vehicle"), page = el("vehicle-page"), tag = el("tag");
     const next = el("car-next"), compare = el("car-compare");
     const tabs = ["identity", "specs", "value", "evidence"];
@@ -2895,6 +2933,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       subject = active();
       if (!live()) return clear();
       show("identity");
+      opened(subject);
       tag.setAttribute("aria-expanded", "true");
       el("quick-id").setAttribute("aria-expanded", "true");
       if (!dialog.open) {
@@ -3462,7 +3501,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   }
   async function identify(mode, image, controller, second = null) {
     const body = second ? { image, second } : { image };
-    const result = await post(mode, "/identify", body, controller, 19e3);
+    const result = await post(mode, "/identify", body, controller, 11e3);
     if (!["likely", "uncertain", "no_target"].includes(result?.outcome)) throw Error("invalid-response");
     if (result.outcome === "likely" && !identity(result)) return { outcome: "uncertain" };
     return result;
@@ -3475,7 +3514,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       year_to: car.years?.year_to,
       best_year: car.best_year ?? null,
       trim: car.trim ?? null
-    }, controller, 12e3);
+    }, controller, 1e4);
     const details = {};
     for (const k of DETAILS) {
       const v = detailText(result?.details?.[k]);
@@ -3484,7 +3523,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     return { details, value: ballpark([result?.value_low, result?.value_high]) };
   }
   async function readVin(mode, image, controller) {
-    const result = await post(mode, "/vin", { image }, controller, 15e3);
+    const result = await post(mode, "/vin", { image }, controller, 1e4);
     return typeof result?.vin === "string" && validVin(result.vin) ? result.vin : null;
   }
   function errorText(err) {
@@ -3521,16 +3560,17 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       ...spec("Body") ? { body: spec("Body") } : {},
       ...spec("Transmission") ? { transmission: spec("Transmission") } : {}
     };
+    const keep = camera2 && rightModel(camera2, decoded) ? camera2 : null;
     return {
       ...decoded,
       source: "vin",
       vin: vin2,
       ai: camera2?.ai ?? null,
-      value: camera2?.value ?? null,
+      value: keep?.value ?? null,
       trim: spec("Trim") || spec("Series") || null,
       guessed: camera2 ? labelFor(camera2) : null,
       official: Object.keys(official),
-      details: { ...camera2?.details || {}, ...official }
+      details: { ...keep?.details || {}, ...official }
     };
   }
   var RECENT_MS = 20 * 1e3;
@@ -3566,11 +3606,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     };
   }
   var SCORE_KEY = "car-hud-ai-score";
-  var modelKey = (m) => String(m ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
   function rightModel(guess, decoded) {
-    if (!guess || !sameMake(guess.make, decoded.make)) return false;
-    const a = modelKey(guess.model), b = modelKey(decoded.model);
-    return !!a && !!b && (a === b || a.startsWith(b) || b.startsWith(a));
+    return !!guess && !!decoded && sameMake(guess.make, decoded.make) && sameModel(guess.model, decoded.model);
   }
   function readScore() {
     try {
@@ -3851,26 +3888,24 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         const c = hits[0].car;
         return { name: labelFor(c), tier: rarity(c) };
       },
-      // v0.27: a VIN read right after scanning a car is that car's VIN when the makes agree.
-      // Returns {entry, matched, before}; null when no car was scanned in the last 3 minutes.
-      // force = true attaches even when the makes disagree (the person says it is that car).
-      attachVin(decoded, vin2, { force = false, t = performance.now() } = {}) {
-        const entry = cars.find((e) => e.car && t - Math.max(e.at, e.seen) < VIN_LINK_MS);
-        if (!entry) return null;
+      // v0.29 (review): a VIN is attached only to the exact car you confirmed, never on its
+      // own and never to whichever car happens to be newest when you tap.
+      // Returns {entry, before}, or null if that car has since been cleared.
+      attachVin(decoded, vin2, entry, t = performance.now()) {
+        if (!entry?.car || !cars.includes(entry)) return null;
         const before = entry.car.source === "vin" ? entry.car.guessed : labelFor(entry.car);
-        const matched = sameMake(entry.car.make, decoded.make);
-        if (!matched && !force) return { entry, matched, before };
         scoreAis(entry.car, decoded);
         entry.car = verified(entry.car.source === "vin" ? null : entry.car, decoded, vin2);
         if (entry.car.guessed == null) entry.car.guessed = before;
         entry.at = t;
         render2();
-        return { entry, matched, before };
+        return { entry, before };
       },
-      // The car scanned in the last 3 minutes, if any: {entry, before} for the attach button.
-      recent(t = performance.now()) {
+      // The car scanned in the last 3 minutes, if any, for the attach button. matched: the
+      // camera named the VIN's own make and model.
+      recent(decoded, t = performance.now()) {
         const entry = cars.find((e) => e.car && e.car.source !== "vin" && t - Math.max(e.at, e.seen) < VIN_LINK_MS);
-        return entry ? { entry, matched: false, before: labelFor(entry.car) } : null;
+        return entry ? { entry, matched: rightModel(entry.car, decoded), before: labelFor(entry.car) } : null;
       },
       // The locked car is still in view: keep its "recently seen" clock fresh.
       seen(e, box = null) {
@@ -3915,7 +3950,6 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     quality: "Could not prepare a clear, bounded JPEG."
   };
   var now2 = () => performance.now();
-  var VIN_GAP_MS = 6e3;
   var SEARCH_MS = 4e3;
   var recoverable = /* @__PURE__ */ new Set(["geometry", "unmatched", "ambiguous", "changed", "empty", "weak", "small", "edge", "flat", "stale", "pan"]);
   function createScanner() {
@@ -3925,17 +3959,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     let selected = null, active = null, pendingVin = null;
     let armed = false, aimSample = null, frames = null;
     let liveMode = false, offCenter = 0;
-    try {
-      liveMode = localStorage.getItem("car-hud-live") === "on";
-    } catch {
-    }
     const liveReady = () => liveMode && !!model && !!mode?.origin && budget.available && !pendingVin;
     function setLive(on) {
       liveMode = on;
-      try {
-        localStorage.setItem("car-hud-live", on ? "on" : "off");
-      } catch {
-      }
       el("live-toggle").setAttribute("aria-pressed", String(on));
       if (!on && armed && !active) disarm();
       status(on ? mode?.origin ? "Live mode on. Hold a car in the middle of the view." : "Live mode needs Live ID. Open ID setup." : "Live mode off. Tap a car to scan it.");
@@ -3946,6 +3972,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       buzz(liveMode ? "liveOn" : "liveOff");
     });
     let lastAimMediaTime = -1, waitingForPicture = false;
+    const MOVING = 18, CALM_MS = 700;
+    let sceneLast = null, movedAt = -Infinity;
     let scout = null;
     const SCOUT_MS = 1200;
     const picker = createPicker({
@@ -3964,7 +3992,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         status(message);
       }
     });
-    let vinReader = null, vinSeen = null, vinLast = -Infinity, vinOff = false, vinBusy = false;
+    let vinReader = null, vinOff = false, vinBusy = false;
     function redraw(force = true) {
       if (!active || active.searching) return;
       const box = active.lock.overlay;
@@ -3975,6 +4003,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     }
     const card = createVehicleCard({
       active: () => active,
+      opened: (subject) => void fillSpecs(subject),
       validate(strict) {
         const live = active;
         guard(strict);
@@ -4033,7 +4062,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       const hadLock = !!active;
       invalidate();
       stage(canceled ? "cancel" : hadLock && !reset ? "lost" : model ? "ready" : "off", reason, checkMs);
-      status(note);
+      status(note, { fade: true });
     }
     function reject(reason, choices) {
       const message = reason === "ambiguous" && choices ? "Two cars overlap at your tap. Press and hold to choose one." : noUpload[reason] || noUpload.changed;
@@ -4041,7 +4070,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       picker.refused(reason);
       if (choices) showChoices(choices);
       stage(reason);
-      status(message + " No frame sent.");
+      status(message + " No frame sent.", { fade: true });
       historyEntry("No frame sent", message);
     }
     function lose(subject, reason, checkMs) {
@@ -4054,6 +4083,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       subject.searching = { since: now2(), reason, checkMs, box: subject.lock.latest.box };
       buzz("lost");
       card.clear();
+      displayIdentity(null, "Finding it again…");
       el("hud").dataset.searching = "true";
       el("release").hidden = false;
       stage("gap", "gap");
@@ -4061,7 +4091,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     }
     function reacquire(subject, frame, boxes, at2) {
       const last = subject.searching.box, p = center(last);
-      let best = null, other = false;
+      let best = null, other = false, matches = 0;
       for (const b of boxes) {
         if (b.kind !== "vehicle") continue;
         const c = center(b), ratio = area(b) / area(last);
@@ -4074,8 +4104,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           continue;
         }
         const d = residual(subject.lock.origin.luma, obs.look.luma);
+        matches++;
         if (!best || d < best.d) best = { obs, d };
       }
+      if (matches > 1) return { other: true };
       if (!best) return other ? { other } : null;
       return { lock: { ...startTrack(best.obs, frame, subject.lastMediaTime), origin: subject.lock.origin } };
     }
@@ -4228,12 +4260,18 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
             armed = true;
             aimSample = null;
           }
-          if (armed) {
+          const look = scene(frame);
+          if (sceneLast && residual(sceneLast, look) > MOVING) movedAt = at2;
+          sceneLast = look;
+          if (armed && at2 - movedAt < CALM_MS) {
+            aimSample = null;
+            vinHud(null);
+          } else if (armed) {
             aimSample = aim(aimSample, frame, boxes, at2, now2());
             if (aimSample?.ready) void select(RETICLE, { automatic: aimSample });
-            else if (liveMode && !aimSample) vinCheck(frame, boxes, at2);
+            else if (liveMode && !aimSample) vinCheck(frame, boxes);
             else if (!vinBusy) vinHud(null);
-          } else vinCheck(frame, boxes, at2);
+          } else vinCheck(frame, boxes);
         }
       } catch {
         if (live()) release("Local detection interrupted. Tap again when ready.", false, "error");
@@ -4249,7 +4287,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     const TAG_MS = 1e3;
     let tags = null;
     function nameTags(boxes, at2, source) {
-      if (!garage.size) {
+      if (!garage.size || !el("remember-cars").checked) {
         tags = null;
         return null;
       }
@@ -4263,7 +4301,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         return tags.names;
       }
       return boxes.map((b) => {
-        let best = -1, score = 0.3;
+        let best = -1, score = 0.6;
         tags.boxes.forEach((o, i) => {
           const overlap2 = intersection(b, o) / (area(b) + area(o) - intersection(b, o));
           if (overlap2 > score) {
@@ -4275,61 +4313,33 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       });
     }
     const vinWanted = () => !!vinReader && !vinOff && !vinBusy && !!mode?.origin && budget.available && !pendingVin;
-    const VIN_MAX = 5;
-    let vinTries = 0, vinDone = null, vinFailed = null;
+    let vinDone = null;
     const MID = { x: W * 0.08, y: H * 0.3, w: W * 0.84, h: H * 0.4 };
-    function vinCheck(frame, boxes, at2) {
-      if (!vinReader || vinOff || vinBusy || !mode?.origin || selected || active || pendingVin || !budget.available || vinTries >= VIN_MAX || picker.touching) {
+    function vinCheck(frame, boxes) {
+      if (!vinReader || vinOff || vinBusy || !mode?.origin || selected || active || pendingVin || picker.touching) {
         if (!vinBusy) vinHud(null);
-        vinSeen = null;
         return;
       }
-      const cars = boxes.filter((b) => b.kind === "vehicle");
-      if (cars.length >= 2 || cars.some((b) => intersection(b, MID) > 0.1 * area(MID))) {
+      if (boxes.length >= 2 || boxes.some((b) => intersection(b, MID) > 0.1 * area(MID))) {
         vinHud(null);
-        vinSeen = null;
         return;
       }
       const t = textInView(video);
-      const vinLike = t && t.score >= 0.8 && t.spill < 0.1 && t.bandRows <= 18;
-      if (!vinLike) {
-        vinHud(t && t.score >= 0.7 && t.spill < 0.1 ? "hint" : null);
-        vinSeen = null;
+      if (!(t && t.score >= 0.8 && t.spill < 0.1 && t.bandRows <= 18)) {
+        vinHud(null);
         return;
       }
-      const look = scene(frame);
-      if (vinDone && residual(vinDone, look) < 25) {
+      if (vinDone && residual(vinDone, scene(frame)) < 25) {
         vinHud("found");
         return;
       }
       vinDone = null;
-      if (at2 - vinLast < VIN_GAP_MS) {
-        vinHud("wait");
-        return;
-      }
-      if (vinFailed && residual(vinFailed, look) < 14) {
-        vinHud("wait");
-        return;
-      }
-      if (!vinSeen || at2 - vinSeen.at > 1200 || residual(vinSeen.look, look) > 14) {
-        vinSeen = { at: at2, look };
-        vinHud("hold");
-        return;
-      }
-      if (at2 - vinSeen.at < 400) {
-        vinHud("hold");
-        return;
-      }
-      vinSeen = null;
-      vinLast = at2;
-      vinTries++;
-      void sendVin();
+      vinHud(budget.available ? "tap" : null);
     }
     const vinWords = {
-      hint: "TEXT IN VIEW · AIM AT THE VIN",
-      hold: "VIN DETECTED · HOLD STEADY",
+      tap: "VIN IN VIEW · TAP TO READ IT",
       read: "READING VIN…",
-      wait: "VIN NOT READ · MOVE CLOSER, LESS GLARE",
+      wait: "VIN NOT READ · MOVE CLOSER, TAP AGAIN",
       found: "VIN READ ✓"
     };
     function vinHud(state) {
@@ -4342,7 +4352,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       box.dataset.state = state;
       text("vin-hud-label", vinWords[state]);
     }
-    async function sendVin(manual = false) {
+    async function sendVin() {
       const full = freeze(video);
       if (!full || !budget.reserve()) return;
       showBudget(budget);
@@ -4366,9 +4376,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           vinReader(vin2);
           setTimeout(() => vinHud(null), 2500);
         } else {
-          vinFailed = scene(sample(video));
           vinHud("wait");
-          status("Couldn't read every character. Move closer, cut the glare, and hold steady.");
+          status("Couldn't read every character. Move closer, cut the glare, and tap again.");
         }
       } catch (err) {
         if (err?.status === 404) {
@@ -4380,7 +4389,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           status("Scan limit reached. Local tracking still works.");
         } else {
           vinHud("wait");
-          status("The VIN read didn't come back in time. It will try again in a few seconds.");
+          status("The VIN read didn't come back in time. Tap to try again.");
         }
       } finally {
         vinBusy = false;
@@ -4484,7 +4493,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       const ticket = selected = { controller: new AbortController(), posted: false, usingVin: !!vin2 };
       const serial = sequence;
       const valid = () => sequence === serial && selected === ticket && !!model && current === mode && !document.hidden;
-      const at2 = now2();
+      const at2 = now2(), myEra = era;
       let source, memo = null;
       startReceipt(vin2 ? "manual" : current?.origin ? "live" : current?.demo ? "demo" : "local", auto ? liveMode ? "live" : "auto" : second ? "second" : "tap", at2);
       try {
@@ -4510,11 +4519,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         if (chosen.reason === "empty" && boxes.some((b) => b.kind === "vehicle")) return reject("miss");
         if (chosen.reason === "empty" && !boxes.some((b) => b.kind === "vehicle") && vinReader && !vinOff && !vinBusy && current?.origin && budget.available && (textInView(video)?.score ?? 0) >= 0.55) {
           invalidate();
-          vinLast = now2();
-          void sendVin(true);
+          void sendVin();
           return;
         }
-        if (chosen.reason === "empty" && boxes.some((b) => b.kind === "person")) return reject("person");
         if (chosen.reason === "ambiguous") return reject("ambiguous", chosen.choices);
         if (chosen.box) {
           measured(chosen.box, source.width, source.height);
@@ -4601,7 +4608,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         stage("crop");
         if (obs.box.w * source.width / 160 < 96 || obs.box.h * source.height / 200 < 60)
           return reject("pixels");
-        const image = encodeCrop(source, obs.rect, obs.masks);
+        const people = personMasks(obs.rect, obs.box, boxes.people);
+        if (!people) return reject("person");
+        const image = encodeCrop(source, obs.rect, [...obs.masks, ...people]);
         source.width = 0;
         source = null;
         if (!image) return reject("quality");
@@ -4614,7 +4623,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         if (!budget.reserve()) return reject("stale");
         showBudget(budget);
         ticket.posted = true;
-        memo = second ? second.memo || null : garage.add(obs.look, image, obs.print);
+        memo = second ? second.memo || null : garage.add(obs.look, el("remember-cars").checked ? image : null, obs.print);
         active.memo = memo;
         historyEntry("Checking…", "One frame from this lock.");
         stage("pending");
@@ -4622,6 +4631,12 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         redraw();
         status(automaticSecond ? "New angle. Taking the second view automatically…" : "Requesting ID for one crop. Hold the same car in view.");
         const result = await identify(current, image, ticket.controller, second ? null : secondModel());
+        if (era !== myEra) return;
+        if (result.quota) {
+          budget.paused = true;
+          showBudget(budget);
+          historyEntry("Limit", "The second AI hit Cloudflare's daily AI limit. Scans are paused.");
+        }
         const found = cameraEvidence(second?.car, result);
         const keep = (quiet) => garage.resolve(memo, found, quiet);
         if (!valid()) {
@@ -4643,15 +4658,18 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         }
         applyResult(result, second, now2() - at2);
         keep(true);
-        void fillSpecs(active);
       } catch (err) {
+        if (era !== myEra) return;
         if (memo && !second) garage.resolve(memo, null, true);
         if (!valid()) return;
         if (!ticket.posted) {
           reject(model?.closed ? "unavailable" : now2() - at2 > MAX_AGE_MS ? "stale" : "error");
           return;
         }
-        if (err.status === 429) budget.paused = true;
+        if (err.status === 429) {
+          budget.paused = true;
+          showBudget(budget);
+        }
         ticket.posted = false;
         stage(requestFailure(err));
         const explanation = errorText(err);
@@ -4669,12 +4687,15 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         }
       }
     }
-    let specsOff = false;
+    let specsOff = false, era = 0;
     async function fillSpecs(subject) {
       const car = subject?.car;
-      if (!car || car.source !== "camera" || specsOff || !mode?.origin || Object.keys(car.details || {}).length) return;
+      if (!car || car.source !== "camera" || specsOff || !mode?.origin || !car.years || budget.paused || subject.specsAsked || car.value && Object.keys(car.details || {}).length) return;
+      subject.specsAsked = true;
+      const mine = era;
       try {
         const got = await specs(mode, car, new AbortController());
+        if (era !== mine) return;
         const fill = (c) => {
           if (c && c.make === car.make && c.model === car.model) {
             c.details = { ...got.details, ...c.details || {} };
@@ -4691,14 +4712,19 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         garage.refresh();
       } catch (err) {
         if (err?.status === 404) specsOff = true;
+        if (err?.status === 429) {
+          budget.paused = true;
+          showBudget(budget);
+          status("AI limit reached. Scans are paused; local tracking still works.");
+        }
       }
     }
     const SECOND = { scout: "@cf/meta/llama-4-scout-17b-16e-instruct", qwen: "@cf/qwen/qwen3.8-27b", off: null };
     try {
-      el("second-ai").value = localStorage.getItem("car-hud-second") || "scout";
+      el("second-ai").value = localStorage.getItem("car-hud-second") || "off";
     } catch {
     }
-    if (!el("second-ai").value) el("second-ai").value = "scout";
+    if (!el("second-ai").value) el("second-ai").value = "off";
     el("second-ai").addEventListener("change", () => {
       try {
         localStorage.setItem("car-hud-second", el("second-ai").value);
@@ -4717,6 +4743,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       buzz("release");
     });
     el("clear-scan").addEventListener("click", () => {
+      era++;
       release("Scan history cleared.", true);
       eraseHistory();
       clearReceipt();
@@ -4737,10 +4764,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       setVinReader(fn) {
         vinReader = fn;
       },
-      recentCar: () => garage.recent(),
-      attachVin(decoded, vin2, options) {
-        const linked = garage.attachVin(decoded, vin2, options);
-        if (linked && (linked.matched || options?.force) && active?.memo === linked.entry) display(linked.entry.car, "VIN verified.");
+      recentCar: (decoded) => garage.recent(decoded),
+      attachVin(decoded, vin2, entry) {
+        const linked = garage.attachVin(decoded, vin2, entry);
+        if (linked && active?.memo === linked.entry) display(linked.entry.car, "VIN verified.");
         return linked;
       },
       armVin(car) {
@@ -4755,6 +4782,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         if (pendingVin || selected?.usingVin || active?.car?.source === "vin") release("VIN binding cleared.");
       },
       clear() {
+        era++;
         mode = null;
         invalidate(true);
         end2();
@@ -4783,6 +4811,19 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       el("live-setup").open = false;
       el("preview").scrollIntoView({ block: "center" });
     }
+    const choose = (on) => {
+      try {
+        localStorage.setItem("car-hud-id", on ? "on" : "off");
+      } catch {
+      }
+    };
+    const wantsLive = () => {
+      try {
+        return localStorage.getItem("car-hud-id") !== "off";
+      } catch {
+        return false;
+      }
+    };
     el("enable-vision").addEventListener("click", () => {
       try {
         const mode = endpoint(el("worker").value, el("access").value.trim());
@@ -4791,6 +4832,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           localStorage.setItem("car-hud-access", el("access").value.trim());
         } catch {
         }
+        choose(true);
         select(mode, "Live ID", "Tap one car to send a single crop.");
       } catch {
         text("vision-status", "Use your HTTPS workers.dev URL and HUD code of 24–256 characters.");
@@ -4800,7 +4842,16 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       select({ demo: true }, "Simulation", "Simulated labels only. No camera uploads.");
     });
     el("disable-vision").addEventListener("click", () => {
+      choose(false);
       select(null, "Local only", "Live ID off. Local tracking only.");
+    });
+    el("forget-code").addEventListener("click", () => {
+      try {
+        for (const k of ["car-hud-worker", "car-hud-access", "car-hud-id"]) localStorage.removeItem(k);
+      } catch {
+      }
+      el("worker").value = "";
+      select(null, "Local only", "Saved Worker address and HUD code removed from this phone.");
     });
     el("live-setup").addEventListener("toggle", () => {
       if (el("live-setup").open) scanner2.disarm();
@@ -4812,7 +4863,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         el("worker").value ||= localStorage.getItem("car-hud-worker") || "";
       } catch {
       }
-      if (code && el("worker").value) {
+      if (code && el("worker").value && wantsLive()) {
         el("access").value = code;
         el("enable-vision").click();
       } else select(null, "Local only", "Live ID off. Local tracking only.");
@@ -4820,13 +4871,14 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     window.addEventListener("pageshow", (e) => {
       if (e.persisted) restore();
     });
-    if (saved && el("worker").value) {
+    if (saved && el("worker").value && wantsLive()) {
       el("access").value = saved;
       el("enable-vision").click();
     }
   }
 
   // src/app/vin.mjs
+  var DOWN = { missing: ["recalls", "complaints", "stars"] };
   function profile(row) {
     if (String(row?.ErrorCode ?? "").trim() !== "0" || !/^\d{4}$/.test(String(row.ModelYear))) return null;
     const car = identity({ make: row.Make, model: row.Model });
@@ -4886,11 +4938,11 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     });
     el("vin-attach").addEventListener("click", () => {
       if (!pendingAttach) return;
-      const linked = scanner2.attachVin(pendingAttach.decoded, pendingAttach.vin, { force: true });
+      const linked = scanner2.attachVin(pendingAttach.decoded, pendingAttach.vin, pendingAttach.entry);
       el("vin-attach").hidden = true;
       el("vin-use").hidden = true;
       pendingAttach = null;
-      if (linked) report("VIN attached. The camera's guess (" + linked.before + ") is replaced by the VIN's answer.");
+      report(linked ? "VIN attached. The camera's guess (" + linked.before + ") is replaced by the VIN's answer." : "That car was cleared, so the VIN wasn't attached.");
     });
     el("vin-form").addEventListener("submit", (e) => {
       e.preventDefault();
@@ -4923,7 +4975,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           report("No clean decode. Check the entered VIN.");
           return;
         }
-        report([yearText(decoded.years), decoded.make, decoded.model].join(" ") + " · NHTSA vPIC" + (fromCamera ? ", VIN read by the camera. Tap the car it belongs to." : ", entered VIN only."));
+        report([yearText(decoded.years), decoded.make, decoded.model].join(" ") + " · NHTSA vPIC" + (fromCamera ? ", VIN read by the camera." : ", entered VIN only."));
         for (const [label2, value] of decoded.specs) {
           const li = document.createElement("li");
           li.textContent = label2 + " · " + value.slice(0, 85);
@@ -4931,25 +4983,21 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         }
         el("vin-use").hidden = false;
         const name = [yearText(decoded.years), decoded.make, decoded.model].join(" ");
-        const linked = fromCamera ? scanner2.attachVin?.(decoded, vin2) : scanner2.recentCar?.();
-        if (fromCamera && linked?.matched) {
-          report("VIN read by the camera: " + name + " · NHTSA. It matches the " + linked.before + " you just scanned, which is now VIN verified with official year and specs.");
-          el("vin-use").hidden = true;
-        } else if (linked) {
-          if (fromCamera) report("VIN read by the camera: " + name + " · NHTSA. That doesn't match the car you just scanned (" + linked.before + ").");
+        const linked = scanner2.recentCar?.(decoded);
+        if (linked) {
+          report((fromCamera ? "VIN read by the camera: " : "") + name + " · NHTSA. " + (linked.matched ? "It matches the " + linked.before + " you just scanned." : "That doesn't match the car you just scanned (" + linked.before + ")."));
           el("vin-attach").textContent = "Use this VIN for the " + linked.before;
           el("vin-attach").hidden = false;
-          pendingAttach = { decoded, vin: vin2 };
+          pendingAttach = { decoded, vin: vin2, entry: linked.entry };
         }
         renderReport(row);
         more = new AbortController();
         const extraTimer = setTimeout(() => more?.abort(), 15e3);
         extras({ year: decoded.years.year_from, make: row.Make, model: row.Model }, more.signal).then((found) => {
-          if (mine === serial) renderReport(row, found);
+          if (mine === serial) renderReport(row, found || DOWN);
         }).catch(() => {
-          if (mine === serial) renderReport(row, {});
+          if (mine === serial) renderReport(row, DOWN);
         }).finally(() => clearTimeout(extraTimer));
-        if (fromCamera && !linked) el("vin-use").click();
       } catch {
         if (request === ctrl) report("VIN lookup unavailable. No label assigned.");
       } finally {

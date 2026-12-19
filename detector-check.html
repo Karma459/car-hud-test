@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-X+wTIt1sov76hINYUDDr2a9RTpNF5TKVR8RMS3aIEdo=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Car HUD detector check · 0.28.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Dj9xnNNvwCtHlecXKbeSTGhwbF7ClzM1R4yuNqeBki4=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Car HUD detector check · 0.29.0-lab.1</title>
 <style>body{font:16px -apple-system,system-ui,sans-serif;background:#0c1014;color:#e9fbff;padding:20px}button{font-size:18px;padding:12px 18px;border-radius:10px}pre{white-space:pre-wrap;font-size:15px}</style>
 </head><body><h1>Detector check</h1><p>Runs the real car detector once under the app's security policy. No camera.</p>
 <button id="go" type="button">Run check</button><pre id="out"></pre><script>
@@ -13,7 +13,7 @@
   function detectionBoxes(items, width, height, threshold) {
     const boxes = [];
     for (const item of items) {
-      if (!["car", "bus", "truck"].includes(item?.class) || !Array.isArray(item.bbox) || item.bbox.length !== 4 || !item.bbox.every(Number.isFinite) || !Number.isFinite(item.score) || item.score < threshold || item.score > 1) continue;
+      if (!["car", "bus", "truck", "person"].includes(item?.class) || !Array.isArray(item.bbox) || item.bbox.length !== 4 || !item.bbox.every(Number.isFinite) || !Number.isFinite(item.score) || item.score < threshold || item.score > 1) continue;
       const [x, y, w, h] = item.bbox;
       const left = clamp(x * W / width, 0, W), top = clamp(y * H / height, 0, H);
       const right = clamp((x + w) * W / width, 0, W), bottom = clamp((y + h) * H / height, 0, H);
@@ -29,6 +29,7 @@
     }
     return boxes;
   }
+  var PERSON_COVER = 1 / 3;
 
   // src/app/frames.mjs
   function canvas(w, h) {
@@ -356,7 +357,11 @@
       if (expired || !valid()) return null;
       const canvas2 = forDetector(source, full);
       const detections = await model.detect(canvas2, 20, 0.32);
-      return valid() && !expired ? detectionBoxes(detections, canvas2.width, canvas2.height, 0.32) : null;
+      if (!valid() || expired) return null;
+      const all = detectionBoxes(detections, canvas2.width, canvas2.height, 0.32);
+      const cars = all.filter((b) => b.kind !== "person");
+      cars.people = all.filter((b) => b.kind === "person");
+      return cars;
     });
     queue = task.catch(() => null);
     try {
