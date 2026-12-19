@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1014">
 <meta name="referrer" content="no-referrer">
-<title>Car HUD · 0.17.0-lab.1</title>
+<title>Car HUD · 0.18.0-lab.1</title>
 <style>
 * {box-sizing: border-box}
 :root {
@@ -345,12 +345,13 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
 #garage-compare-view td {padding:4px 6px; border-bottom:1px solid #ffffff10; width:42%}
 #garage-compare-view td.win {color:#4dff9a; font-weight:700}
 .compare-bars {display:grid; grid-template-columns:1fr 1fr; gap:12px}
+#duel {margin:6px 0 0; font:600 12px/1.4 ui-monospace,monospace; color:#ffb020}
 </style>
 </head>
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.17.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.18.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -388,6 +389,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       <div class="result"><button id="quick-id" type="button" aria-haspopup="dialog" aria-controls="vehicle" aria-expanded="false" disabled>No active tag</button><span id="quick-year">Year unconfirmed</span></div>
       <div class="result"><span id="quick-worth">No asking range yet</span><button id="compare" type="button">Compare ads</button></div>
       <div id="live-bars" hidden></div>
+      <p id="duel" hidden aria-live="polite"></p>
       <p id="scans-left" aria-live="polite"></p>
     </section>
     <div class="actions">
@@ -438,7 +440,9 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     <label class="option"><input id="remember-cars" type="checkbox" checked autocomplete="off"> Remember scanned cars</label>
     <p>Pointing back at a car scanned on this page reuses its answer instead of spending a scan. Second view always asks again.</p>
     <label class="option"><input id="auto-second" type="checkbox" checked autocomplete="off"> Automatic second view</label>
-    <p>After an answer, one extra scan is taken when you move to a new angle of the same car, while more than 4 scans remain.</p>
+    <p>After an unsure answer, one extra scan is taken when you move to a new angle of the same car, while more than 4 scans remain.</p>
+    <label class="option"><input id="ai-duel" type="checkbox" autocomplete="off"> AI duel (test mode)</label>
+    <p>Each scan's photo also goes to a second AI, and both answers are shown side by side. Uses 2 scans per car.</p>
     <div class="actions"><button id="enable-vision" type="button" class="primary">Enable Live ID</button><button id="disable-vision" type="button">Turn off ID</button></div>
     <button id="demo-vision" type="button">Try simulated ID</button>
     <p id="vision-status" role="status">Live ID is off. No camera uploads.</p>
@@ -512,7 +516,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.17.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.18.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -773,7 +777,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.17.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.18.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -1510,11 +1514,13 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     const value = ballpark([observation.value_low, observation.value_high]);
     const certainty = ["high", "medium", "low"].includes(observation.certainty) ? observation.certainty : prior?.certainty || null;
     const best = Number.isInteger(observation.best_year) && record.years && observation.best_year >= record.years.year_from && observation.best_year <= record.years.year_to ? observation.best_year : prior?.best_year ?? null;
+    const ai = ["Gemma 4", "Llama 3.2", "Llama 4 Scout"].includes(observation.ai) ? observation.ai : prior?.ai || null;
     return {
       ...record,
       trim: trim || prior?.trim || null,
       certainty,
       best_year: best,
+      ai,
       generation: detailText(observation.generation, 40) || prior?.generation || null,
       details: Object.keys(details).length ? details : prior?.details || {},
       value: value || prior?.value || null,
@@ -1618,13 +1624,14 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     return fullName(car) + trim + (state2 === "tentative" ? "?" : "");
   }
   function evidenceLabel(car) {
-    return {
+    const label = {
       unknown: "Unidentified",
       example: "Simulation only",
       tentative: "Visual guess",
       visual: "Visual match",
       vin: "Entered VIN"
     }[evidenceState(car)];
+    return car?.ai && car.source === "camera" ? label + " · " + car.ai : label;
   }
   function modelYear(car) {
     if (!car?.years) return "Year unconfirmed";
@@ -1915,6 +1922,8 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     el("tag-tier").hidden = true;
     el("live-bars").hidden = true;
     el("live-bars").replaceChildren();
+    el("duel").hidden = true;
+    text("duel", "");
     delete el("hud").dataset.scan;
     delete el("tag").dataset.kind;
     text("tag-data", "");
@@ -2610,7 +2619,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       }
       rows2[y] = shortRuns;
     }
-    let best = 0, bestAt = 0;
+    let best = 0, bestAt = 0, bestBand = 10;
     for (const band of [10, 18, 28, 40]) {
       for (let y = 0; y + band <= h; y += 2) {
         let busy = 0;
@@ -2619,12 +2628,20 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         if (score > best) {
           best = score;
           bestAt = y;
+          bestBand = band;
         }
       }
     }
+    let outside = 0, n2 = 0;
+    for (let y = 0; y < h; y++) {
+      if (y >= bestAt - 6 && y < bestAt + bestBand + 6) continue;
+      n2++;
+      if (rows2[y] >= 18) outside++;
+    }
+    const spill = n2 ? outside / n2 : 0;
     let mean = 0;
     for (const r of rows2) mean += r;
-    return { score: best, at: bestAt / h, busy: mean / h };
+    return { score: Math.max(0, best - 1.5 * spill), band: best, spill, at: bestAt / h, busy: mean / h };
   }
   var strip = null;
   function textInView(video) {
@@ -3092,8 +3109,10 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       clearTimeout(timer);
     }
   }
-  async function identify(mode, image, shape, controller) {
-    const result = await post(mode, "/identify", shape ? { image, mode: "shape" } : { image }, controller, 19e3);
+  async function identify(mode, image, shape, controller, model = null) {
+    const body = shape ? { image, mode: "shape" } : { image };
+    if (model) body.model = model;
+    const result = await post(mode, "/identify", body, controller, 19e3);
     if (shape && result?.mode !== "shape") throw Error("shape-mismatch");
     if (!["likely", "uncertain", "no_target"].includes(result?.outcome)) throw Error("invalid-response");
     if (result.outcome === "likely" && !identity(result)) return { outcome: "uncertain" };
@@ -3323,7 +3342,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
   // src/app/garage.mjs
   var KEEP_MS = 15 * 60 * 1e3;
   var MAX = 24;
-  var RECENT_MS = 90 * 1e3;
+  var RECENT_MS = 20 * 1e3;
   var DETAILS2 = [
     ["trim", "Trim"],
     ["body", "Body"],
@@ -3430,6 +3449,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         row.append(node2("dt", label), node2("dd", value));
         list.append(row);
       }
+      if (open.duel) list.append(node2("dt", "AI duel"), node2("dd", open.duel));
       panel.append(barsNode(car), list, node2("p", "AI guesses from the camera. A VIN scan gives official data.", "fine"));
     }
     function renderCompare(shown) {
@@ -3905,7 +3925,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       }
       const t = textInView(video);
       if (!t || t.score < 0.8) {
-        vinHud(t && t.score >= 0.55 ? "hint" : null);
+        vinHud(t && t.score >= 0.7 ? "hint" : null);
         vinSeen = null;
         return;
       }
@@ -3962,7 +3982,10 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         const image = encodeCrop(full, { x: 8, y: 55, w: 144, h: 90 });
         full.width = 0;
         const vin2 = image && await readVin(mode, image, controller);
-        if (serial !== sequence || active) return;
+        if (serial !== sequence || active) {
+          vinHud(null);
+          return;
+        }
         if (vin2) {
           vinHud("found");
           vinDone = scene(sample(video));
@@ -3977,7 +4000,14 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         if (err?.status === 404) {
           vinOff = true;
           status("Automatic VIN reading needs the updated Worker. You can still type a VIN.");
-        } else if (err?.status === 429) budget.paused = true;
+        } else if (err?.status === 429) {
+          budget.paused = true;
+          vinHud(null);
+          status("Scan limit reached. Local tracking still works.");
+        } else {
+          vinHud("wait");
+          status("The VIN read didn't come back in time. It will try again in a few seconds.");
+        }
       } finally {
         vinBusy = false;
       }
@@ -4096,6 +4126,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         if (!valid()) return;
         if (!boxes || now2() - at > MAX_AGE_MS) return reject("stale");
         let chosen = pick ? pickBox(boxes, pick) : null;
+        if (pick && chosen?.reason === "empty" && scout && now2() - scout.at < 1e3) chosen = pickBox(scout.boxes, pick);
         if (!chosen || chosen.reason === "empty") {
           pick = null;
           chosen = selectAt(boxes, point, auto);
@@ -4238,6 +4269,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         }
         applyResult(result, second, shape, now2() - at);
         keep(true);
+        if (!second && !shape && found && el("ai-duel").checked) void duel(current, image, found, memo);
       } catch (err) {
         if (memo && !second) garage.resolve(memo, null, true);
         if (!valid()) return;
@@ -4263,6 +4295,25 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
           updateControls();
         }
       }
+    }
+    const RIVAL = "@cf/meta/llama-4-scout-17b-16e-instruct";
+    async function duel(where, image, primary, memo) {
+      const rival = primary.ai === "Llama 4 Scout" ? "@cf/google/gemma-4-26b-a4b-it" : RIVAL;
+      const rivalName = rival === RIVAL ? "Llama 4 Scout" : "Gemma 4";
+      if (!budget.available || !budget.reserve(false)) return;
+      showBudget(budget);
+      const line = (c) => c ? labelFor(c) + (c.years ? " " + modelYear(c) : "") : "no answer";
+      el("duel").hidden = false;
+      text("duel", "AI duel · asking " + rivalName + "…");
+      let other = null;
+      try {
+        other = cameraEvidence(null, await identify(where, image, false, new AbortController(), rival), false);
+      } catch {
+      }
+      const summary = (primary.ai || "First AI") + ": " + line(primary) + "  vs  " + rivalName + ": " + line(other);
+      if (memo) memo.duel = summary;
+      if (active?.memo === memo) text("duel", "AI duel · " + summary);
+      historyEntry("AI duel", summary);
     }
     el("second").addEventListener("click", () => {
       if (!active) return;
@@ -4304,6 +4355,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         return true;
       },
       cancelVin() {
+        vinDone = null;
         if (pendingVin || selected?.usingVin || active?.car?.source === "vin") release("VIN binding cleared.");
       },
       clear() {
