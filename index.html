@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1014">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Xo4+vlNOvNQnMwG8DHjds7SQB3BTWU+oPWCCiRSFORM=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com data: blob:; img-src blob: data:; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.20.1-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-A8UEdDr7d5Ozm4QYxSaBMtREuAEkD9O2+1Z9tX9JjzU=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com data: blob:; img-src blob: data:; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.21.0-lab.1</title>
 <style>
 * {box-sizing: border-box}
 :root {
@@ -347,6 +347,9 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
 #garage-compare-view td.win {color:#4dff9a; font-weight:700}
 .compare-bars {display:grid; grid-template-columns:1fr 1fr; gap:12px}
 #duel {margin:6px 0 0; font:600 12px/1.4 ui-monospace,monospace; color:#ffb020}
+#duel-judge {margin-top:6px; font-size:13px; color:#ffb020}
+#duel-judge button {min-height:36px; padding:4px 10px}
+#duel-rival {margin-left:auto; min-height:36px; font-size:15px}
 
 /* v0.19 Live mode toggle on the camera */
 #live-toggle {position:absolute; left:10px; top:10px; z-index:6; font:800 11px/1 ui-monospace,monospace; letter-spacing:.14em;
@@ -368,7 +371,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.20.1-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.21.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -408,6 +411,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       <div class="result"><span id="quick-worth">No asking range yet</span><button id="compare" type="button">Compare ads</button></div>
       <div id="live-bars" hidden></div>
       <p id="duel" hidden aria-live="polite"></p>
+      <div id="duel-judge" class="actions" hidden><span>Which was right?</span><button type="button" data-pick="first">First</button><button type="button" data-pick="rival">Rival</button><button type="button" data-pick="neither">Neither</button></div>
       <p id="scans-left" aria-live="polite"></p>
     </section>
     <div class="actions">
@@ -460,7 +464,15 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     <label class="option"><input id="auto-second" type="checkbox" checked autocomplete="off"> Automatic second view</label>
     <p>After an unsure answer, one extra scan is taken when you move to a new angle of the same car, while more than 4 scans remain.</p>
     <label class="option"><input id="ai-duel" type="checkbox" autocomplete="off"> AI duel (test mode)</label>
-    <p>Each scan's photo also goes to a second AI, and both answers are shown side by side. Uses 2 scans per car.</p>
+    <p>Each scan's photo also goes to a second AI, and both answers are shown side by side. Uses 2 scans per car. Tap which one was right to keep score.</p>
+    <label class="option">Rival AI <select id="duel-rival" autocomplete="off">
+      <option value="rotate">Take turns (all three)</option>
+      <option value="qwen">Qwen 3.8</option>
+      <option value="deepseek">DeepSeek V4.1 Flash</option>
+      <option value="scout">Llama 4 Scout</option>
+    </select></label>
+    <p id="duel-score">No duels scored yet.</p>
+    <button id="duel-reset" type="button">Reset duel score</button>
     <div class="actions"><button id="enable-vision" type="button" class="primary">Enable Live ID</button><button id="disable-vision" type="button">Turn off ID</button></div>
     <button id="demo-vision" type="button">Try simulated ID</button>
     <p id="vision-status" role="status">Live ID is off. No camera uploads.</p>
@@ -534,7 +546,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.20.1-lab.1 · Private lab</footer>
+  <footer>HUD v0.21.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -795,7 +807,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.20.1-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.21.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -1962,6 +1974,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     el("live-bars").replaceChildren();
     el("duel").hidden = true;
     text("duel", "");
+    el("duel-judge").hidden = true;
     delete el("hud").dataset.scan;
     delete el("tag").dataset.kind;
     text("tag-data", "");
@@ -4396,12 +4409,74 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         }
       }
     }
-    const RIVAL = "@cf/meta/llama-4-scout-17b-16e-instruct";
+    const RIVALS = {
+      qwen: ["@cf/qwen/qwen3.8-27b", "Qwen 3.8"],
+      deepseek: ["@cf/deepseek-ai/deepseek-v4.1-flash-1214", "DeepSeek V4.1"],
+      scout: ["@cf/meta/llama-4-scout-17b-16e-instruct", "Llama 4 Scout"]
+    };
+    const TURNS = ["qwen", "deepseek", "scout"];
+    const SCORE_KEY = "car-hud-duel-score";
+    let duelTurn = 0, judging = null;
+    try {
+      el("duel-rival").value = localStorage.getItem("car-hud-rival") || "rotate";
+    } catch {
+    }
+    if (!el("duel-rival").value) el("duel-rival").value = "rotate";
+    el("duel-rival").addEventListener("change", () => {
+      try {
+        localStorage.setItem("car-hud-rival", el("duel-rival").value);
+      } catch {
+      }
+    });
+    function readScore() {
+      try {
+        const s = JSON.parse(localStorage.getItem(SCORE_KEY) || "null");
+        if (s && typeof s === "object" && s.wins && typeof s.wins === "object") return s;
+      } catch {
+      }
+      return { rounds: 0, neither: 0, wins: {} };
+    }
+    function showScore(s = readScore()) {
+      const names2 = Object.entries(s.wins).sort((a, b) => b[1] - a[1]).map(([n2, w]) => n2 + " " + w);
+      text("duel-score", s.rounds ? "Scored " + s.rounds + ": " + [...names2, "neither " + s.neither].join(" · ") : "No duels scored yet.");
+    }
+    showScore();
+    function hideJudge() {
+      judging = null;
+      el("duel-judge").hidden = true;
+    }
+    el("duel-judge").addEventListener("click", (e) => {
+      const pick = e.target?.dataset?.pick;
+      if (!pick || !judging) return;
+      const s = readScore();
+      s.rounds++;
+      if (pick === "neither") s.neither++;
+      else {
+        const name = judging[pick];
+        s.wins[name] = (s.wins[name] || 0) + 1;
+      }
+      try {
+        localStorage.setItem(SCORE_KEY, JSON.stringify(s));
+      } catch {
+      }
+      historyEntry("Duel scored", pick === "neither" ? "neither" : judging[pick]);
+      hideJudge();
+      showScore(s);
+    });
+    el("duel-reset").addEventListener("click", () => {
+      try {
+        localStorage.removeItem(SCORE_KEY);
+      } catch {
+      }
+      showScore();
+    });
     async function duel(where, image, primary, memo) {
-      const rival = primary.ai === "Llama 4 Scout" ? "@cf/google/gemma-4-26b-a4b-it" : RIVAL;
-      const rivalName = rival === RIVAL ? "Llama 4 Scout" : "Gemma 4";
+      const choice = el("duel-rival").value in RIVALS ? el("duel-rival").value : TURNS[duelTurn++ % TURNS.length];
+      let [rival, rivalName] = RIVALS[choice];
+      if (primary.ai === rivalName) [rival, rivalName] = ["@cf/google/gemma-4-26b-a4b-it", "Gemma 4"];
       if (!budget.available || !budget.reserve(false)) return;
       showBudget(budget);
+      hideJudge();
       const line = (c) => c ? labelFor(c) + (c.years ? " " + modelYear(c) : "") : "no answer";
       el("duel").hidden = false;
       text("duel", "AI duel · asking " + rivalName + "…");
@@ -4410,10 +4485,16 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
         other = cameraEvidence(null, await identify(where, image, false, new AbortController(), rival), false);
       } catch {
       }
-      const summary = (primary.ai || "First AI") + ": " + line(primary) + "  vs  " + rivalName + ": " + line(other);
+      const first = primary.ai || "First AI";
+      const summary = first + ": " + line(primary) + "  vs  " + rivalName + ": " + line(other);
       if (memo) memo.duel = summary;
-      if (active?.memo === memo) text("duel", "AI duel · " + summary);
       historyEntry("AI duel", summary);
+      if (active?.memo !== memo) return;
+      text("duel", "AI duel · " + summary);
+      if (other) {
+        judging = { first, rival: rivalName };
+        el("duel-judge").hidden = false;
+      }
     }
     el("second").addEventListener("click", () => {
       if (!active) return;
