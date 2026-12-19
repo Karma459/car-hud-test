@@ -3,375 +3,410 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0c1014">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Car HUD">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-A8UEdDr7d5Ozm4QYxSaBMtREuAEkD9O2+1Z9tX9JjzU=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com data: blob:; img-src blob: data:; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.21.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UogzMFYqNl/v9ZkK6L/2AgHIjgu81t3jTGaq4V5W15A=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.22.0-lab.1</title>
 <style>
-* {box-sizing: border-box}
+/* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
+   Black like the Camera app, graphite grouped panels like Settings, and one HUD
+   colour (xenon headlight blue) for what is locked and tappable. Amber always
+   means "camera guess", green always means "checked". */
+* {box-sizing:border-box}
 :root {
-  color-scheme: dark;
-  --ink: #f4f7fb;
-  --dim: #b2c3d2;
-  --line: #34434d;
-  --panel: #151e26;
-  --accent: #ffda64;
-  --mint: #89edc6;
-  font: 16px/1.38 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  color: var(--ink);
-  background: #0c1014;
+  color-scheme:dark;
+  --black:#000;
+  --graphite:#1a1c1f;      /* grouped panels */
+  --raised:#26292d;        /* buttons, inputs */
+  --rule:#34383d;          /* hairlines */
+  --ink:#f3f5f2;           /* projected white */
+  --dim:#9ba3ab;           /* secondary text */
+  --xenon:#a8d8ff;         /* HUD colour: lock, links, primary action */
+  --guess:#ffb340;         /* camera guess, unsure */
+  --ok:#4cd98a;            /* two views agree, VIN checked */
+  --live:#ff453a;          /* Live mode on */
+  --glass:rgba(12,14,17,.74);
+  --numbers:ui-rounded, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  /* aliases kept for markup that JS writes */
+  --accent:var(--xenon); --mint:var(--ok); --panel:var(--graphite); --line:var(--rule);
+  font:16px/1.38 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  color:var(--ink);
+  background:var(--black);
+  -webkit-text-size-adjust:100%;
+  -webkit-tap-highlight-color:transparent;
 }
 [hidden] {display:none !important}
-body {margin:0}
-main {width: min(100%, 552px); margin:0 auto; padding: max(6px,env(safe-area-inset-top)) 12px max(20px,env(safe-area-inset-bottom))}
-header,.actions,.result,.option,h1 {display:flex; gap:8px; align-items:center}
-header {margin-bottom:7px}
-h1 {font-size:20px; letter-spacing:-.6px; margin:0 auto 0 0}
-h1 svg {color:var(--accent)}
-#mode {color:var(--mint); font-size:12px; font-weight:600}
-button,input {border-radius:10px; border:1px solid var(--line); padding:10px; min-height:44px; font:inherit; color:inherit; background:#20303c}
-button {font-weight:600; font-size:14px; cursor:pointer; touch-action:manipulation}
-button:disabled {color:#7b8a96; background:#151c22; border-color:#273039; cursor:default}
-button:focus-visible,summary:focus-visible,input:focus-visible {outline:2px solid var(--accent); outline-offset:2px}
-.primary {background:var(--accent); color:#1a1a14; border-color:var(--accent)}
-#setup,#compare {border:0; background:transparent; padding:4px; color:var(--accent); font-size:13px}
-#compare {margin:-6px 0; white-space:nowrap}
-#screen {
-  width: min(100%, max(230px, calc((100svh - 240px) * .8)));
-  aspect-ratio:4 / 5;
-  position:relative;
-  overflow:hidden;
-  margin:0 auto;
-  background:#141d26;
-  border-radius:15px;
-  isolation:isolate;
-}
-#preview {display:block; width:100%; height:100%; object-fit:cover;
-  /* v0.16: the camera owns every touch. No scroll, no zoom, no Safari "Copy" menu. */
-  touch-action:none; -webkit-touch-callout:none; -webkit-user-select:none; user-select:none}
-#screen {-webkit-touch-callout:none; -webkit-user-select:none; user-select:none}
+body {margin:0; background:var(--black)}
+main {width:min(100%,560px); margin:0 auto;
+  padding:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
 
-/* Ambient outlines: corner brackets on every car the detector sees. */
+/* ---------- Controls ---------- */
+header,.actions,.result,.option,h1 {display:flex; gap:8px; align-items:center}
+button,input,select {font:inherit; color:inherit; border:0; border-radius:12px; min-height:44px; padding:10px 12px; background:var(--raised)}
+button {font-size:15px; font-weight:600; cursor:pointer; touch-action:manipulation}
+button:active:not(:disabled) {filter:brightness(1.25)}
+button:disabled {color:#646b72; background:#17191b; cursor:default}
+.primary {background:var(--xenon); color:#06121c}
+:is(button,summary,input,select,a,[tabindex]):focus-visible {outline:2px solid var(--xenon); outline-offset:2px}
+input {display:block; width:100%; margin:4px 0 12px; font-size:16px}
+input::placeholder {color:#6b737a}
+input[type="checkbox"] {margin:0; min-height:auto; width:22px; height:22px; flex:none; accent-color:var(--xenon)}
+select {font-size:15px; padding:6px 10px; min-height:36px}
+label {display:block; min-width:0; font-size:15px; margin-top:8px}
+.option {min-height:44px; margin:4px 0; gap:12px}
+.pair {display:grid; gap:10px; grid-template-columns:1fr 1fr}
+p,ul {font-size:14px; margin:6px 0 12px; color:var(--dim); line-height:1.45}
+a {color:var(--xenon)}
+img {width:100%; max-height:320px; object-fit:contain; display:block; border-radius:12px}
+fieldset {border-radius:12px; border:1px solid var(--rule); min-inline-size:0; margin:12px 0}
+legend {font-size:14px; color:var(--ok)}
+.actions {margin:10px 0}
+.actions button {flex:1; padding:10px 6px}
+
+/* ---------- Header ---------- */
+header {margin:2px 2px 10px}
+h1 {font-size:24px; font-weight:750; letter-spacing:-.6px; margin:0 auto 0 0; gap:7px}
+h1 svg {color:var(--xenon)}
+#build-tag {font:600 11px var(--numbers); color:var(--dim); letter-spacing:0; background:var(--raised); border-radius:6px; padding:2px 6px; margin-left:2px}
+#mode {font-size:13px; font-weight:600; color:var(--dim)}
+#setup,#compare {background:none; padding:4px 2px; min-height:44px; color:var(--xenon); font-size:15px; font-weight:600}
+#compare {margin:-10px 0; white-space:nowrap}
+
+/* ---------- Camera ---------- */
+#screen {
+  width:min(100%, max(230px, calc((100svh - 262px) * .8)));
+  aspect-ratio:4 / 5; position:relative; overflow:hidden; margin:0 auto;
+  background:#0b0c0e; border-radius:22px; isolation:isolate;
+  -webkit-touch-callout:none; -webkit-user-select:none; user-select:none}
+#preview {display:block; width:100%; height:100%; object-fit:cover;
+  /* the camera owns every touch: no scroll, zoom or Safari Copy menu */
+  touch-action:none; -webkit-touch-callout:none; -webkit-user-select:none; user-select:none}
+#intro {position:absolute; inset:0; display:grid; justify-items:center; align-content:center; gap:12px; padding:0 28px;
+  text-align:center; background:radial-gradient(ellipse at 50% 38%,#1d2228,#0b0c0e 75%); pointer-events:none}
+#intro svg {color:var(--xenon)}
+#intro strong {font-size:20px; font-weight:700; letter-spacing:-.3px}
+#intro span {font-size:14px; color:var(--dim); line-height:1.5}
+
+/* Live switch: a frosted pill like the Camera app's controls. */
+#live-toggle {position:absolute; left:10px; top:10px; z-index:6; min-height:32px; padding:6px 12px 6px 24px;
+  border-radius:16px; font-size:13px; font-weight:700; color:var(--ink);
+  background:rgba(0,0,0,.45); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px)}
+#live-toggle::before {content:""; position:absolute; left:11px; top:50%; width:7px; height:7px; margin-top:-3.5px; border-radius:50%; background:#6b737a}
+#live-toggle[aria-pressed="true"] {color:#fff; background:rgba(255,69,58,.28)}
+#live-toggle[aria-pressed="true"]::before {background:var(--live); box-shadow:0 0 8px var(--live); animation:blink 1.2s steps(2) infinite}
+
+/* Every car the detector sees: quiet white corners. The locked car gets xenon. */
 #outlines {position:absolute; inset:0; pointer-events:none}
-#outlines .ghost {position:absolute; transition:left .18s linear,top .18s linear,width .18s linear,height .18s linear,opacity .3s;
-  --c:#7fe7ff; --l:14px;
+#outlines .ghost {position:absolute; --c:rgba(255,255,255,.72); --l:14px;
+  transition:left .18s linear,top .18s linear,width .18s linear,height .18s linear,opacity .3s;
   background:
     linear-gradient(var(--c),var(--c)) 0 0/var(--l) 1.5px, linear-gradient(var(--c),var(--c)) 0 0/1.5px var(--l),
     linear-gradient(var(--c),var(--c)) 100% 0/var(--l) 1.5px, linear-gradient(var(--c),var(--c)) 100% 0/1.5px var(--l),
     linear-gradient(var(--c),var(--c)) 0 100%/var(--l) 1.5px, linear-gradient(var(--c),var(--c)) 0 100%/1.5px var(--l),
     linear-gradient(var(--c),var(--c)) 100% 100%/var(--l) 1.5px, linear-gradient(var(--c),var(--c)) 100% 100%/1.5px var(--l);
-  background-repeat:no-repeat; filter:drop-shadow(0 0 3px #00d0ff88)}
+  background-repeat:no-repeat; filter:drop-shadow(0 0 1px #000c)}
+/* Cars already scanned carry their name. */
+#outlines .ghost[data-name]::after {content:attr(data-name); position:absolute; left:0; bottom:100%; margin-bottom:5px;
+  max-width:180%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  font:600 12px/20px -apple-system,system-ui,sans-serif; color:var(--ink); padding:0 8px; border-radius:6px;
+  background:var(--glass); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+  box-shadow:inset 2px 0 0 var(--xenon)}
+#outlines .ghost[data-tier="Uncommon"]::after {box-shadow:inset 2px 0 0 var(--ok)}
+#outlines .ghost[data-tier="Rare"]::after {box-shadow:inset 2px 0 0 #5aa9ff}
+#outlines .ghost[data-tier="Epic"]::after {box-shadow:inset 2px 0 0 #c084fc}
+#outlines .ghost[data-tier="Legendary"]::after {box-shadow:inset 2px 0 0 #ffc533}
 
-/* Hold ring: fills while the finger is down, then locks into a solid circle. */
-#hold-ring {position:absolute; width:58px; height:58px; margin:-29px 0 0 -29px; border-radius:50%;
-  background:conic-gradient(#7fe7ff var(--p,0%), #ffffff22 0); pointer-events:none;
-  -webkit-mask:radial-gradient(circle,transparent 23px,#000 24px); mask:radial-gradient(circle,transparent 23px,#000 24px)}
+/* Press and hold: a ring fills under the finger. */
+#hold-ring {position:absolute; width:58px; height:58px; margin:-29px 0 0 -29px; border-radius:50%; pointer-events:none;
+  background:conic-gradient(var(--xenon) var(--p,0%), #ffffff26 0);
+  -webkit-mask:radial-gradient(circle,transparent 24px,#000 25px); mask:radial-gradient(circle,transparent 24px,#000 25px)}
 @property --p {syntax:"<percentage>"; inherits:false; initial-value:0%}
 #hold-ring.filling {animation:fill .34s linear forwards}
-#hold-ring.held {--p:100%; box-shadow:0 0 18px #00d0ff; animation:pulse 1s ease-in-out infinite}
+#hold-ring.held {--p:100%; box-shadow:0 0 16px #a8d8ff99; animation:pulse 1s ease-in-out infinite}
 @keyframes fill {to {--p:100%}}
-@keyframes pulse {50% {transform:scale(1.12)}}
+@keyframes pulse {50% {transform:scale(1.1)}}
 
-/* The chooser: numbered outlines plus chips fanned around the finger. */
+/* Choosing between overlapping cars: numbered outlines and chips by the finger. */
 #pick-chips {position:absolute; inset:0; pointer-events:none}
-#pick-chips .pick {position:absolute; border:1.5px dashed #ffffff99; border-radius:4px; background:#00d0ff10}
-#pick-chips .pick::before {content:attr(data-n); position:absolute; left:4px; top:4px; min-width:18px; padding:1px 5px;
-  font:700 12px/16px ui-monospace,monospace; color:#071016; background:#ffffffcc; border-radius:3px; text-align:center}
-#pick-chips .pick.on {border:2px solid #7fe7ff; background:#00d0ff26; box-shadow:0 0 0 1px #0009,0 0 22px #00d0ffaa; z-index:1}
-#pick-chips .pick.on::before {background:#7fe7ff}
-#pick-chips .chip {position:absolute; width:40px; height:40px; margin:-20px 0 0 -20px; border-radius:50%;
-  display:grid; place-items:center; font:700 17px ui-monospace,monospace; color:#e9fbff;
-  background:#0b1720dd; border:2px solid #7fe7ff88; transition:transform .12s}
-#pick-chips .chip.on {background:#7fe7ff; color:#071016; border-color:#fff; transform:scale(1.22); box-shadow:0 0 16px #00d0ff}
+#pick-chips .pick {position:absolute; border:1.5px dashed rgba(255,255,255,.6); border-radius:6px; background:rgba(168,216,255,.06)}
+#pick-chips .pick::before {content:attr(data-n); position:absolute; left:5px; top:5px; min-width:20px; padding:0 6px;
+  font:700 13px/20px var(--numbers); color:#06121c; background:rgba(255,255,255,.85); border-radius:6px; text-align:center}
+#pick-chips .pick.on {border:2px solid var(--xenon); background:rgba(168,216,255,.16); box-shadow:0 0 0 1px #0009; z-index:1}
+#pick-chips .pick.on::before {background:var(--xenon)}
+#pick-chips .chip {position:absolute; width:42px; height:42px; margin:-21px 0 0 -21px; border-radius:50%;
+  display:grid; place-items:center; font:700 18px var(--numbers); color:var(--ink);
+  background:var(--glass); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+  border:1.5px solid rgba(255,255,255,.35); transition:transform .12s}
+#pick-chips .chip.on {background:var(--xenon); color:#06121c; border-color:#fff; transform:scale(1.2)}
+#choices {position:absolute; inset:0; pointer-events:none}
+#choices div {position:absolute; border:2px dashed var(--guess); border-radius:8px; box-shadow:0 0 0 1px #0008}
 
+#checking-guide {position:absolute; pointer-events:none; width:18px; height:18px; transform:translate(-50%,-50%);
+  border:2px dashed var(--ink); border-radius:50%; box-shadow:0 0 0 2px #0008}
+#aim-reticle {position:absolute; left:50%; top:56%; transform:translate(-50%,-50%); width:48px; height:36px;
+  border:2px solid var(--xenon); border-radius:9px; pointer-events:none; box-shadow:0 0 0 1px #0007}
+#aim-reticle[data-state="steady"] {border-color:var(--ok); width:36px; height:27px}
 
-#intro {position:absolute; inset:0; display:grid; justify-items:center; align-content:center; gap:12px; text-align:center;
- background:radial-gradient(ellipse at 50% 35%,#223541,#141d26 78%); pointer-events:none}
-#intro svg {color:var(--accent)}
-#intro strong {font-size:18px}
-#intro span {font-size:14px; color:var(--dim)}
-#checking-guide {
-  position:absolute; pointer-events:none; width:18px; height:18px;
-  border:2px dashed #ebf2f7; border-radius:50%; transform:translate(-50%,-50%);
-  box-shadow:0 0 0 2px #0c101475;
-}
+/* ---------- The HUD on the locked car ---------- */
 #hud {position:absolute; inset:0; pointer-events:none}
-#anchor,#leader,#tag,#release,#armed,#aim-reticle {position:absolute}
-#tag,#release,#armed {background:rgba(11,17,22,.94); border:1px solid #ffffff35; border-radius:9px}
-#release {right:8px; bottom:8px; font-size:13px}
-#armed {top:10px; left:50%; transform:translateX(-50%); padding:6px 9px; font-size:12px; white-space:nowrap; color:var(--accent); pointer-events:none}
-#aim-reticle {left:50%; top:56%; transform:translate(-50%,-50%); border:2px solid var(--accent); width:47px; height:35px;
-  border-radius:8px; pointer-events:none; box-shadow:0 0 0 1px #0007}
-#aim-reticle[data-state="steady"] {border-color:var(--mint); width:36px; height:27px}
-#anchor {background:var(--accent); width:7px; height:7px; border-radius:50%; transform:translate(-50%,-50%); box-shadow:0 0 0 3px #0c101485}
-#leader {height:1.5px; background:var(--accent); transform-origin:left center; box-shadow:0 0 1px #0009}
-#tag {width:max-content; max-width:min(175px,64%); padding:7px 10px; box-shadow:0 3px 14px #0003; border-left:3px solid var(--accent); overflow-wrap:anywhere}
-#tag strong {display:block; font-size:14px; line-height:1.24; letter-spacing:-.2px}
-#tag span {display:block; font-size:12px; color:var(--dim); margin-top:2px}
-#tag #tag-worth {color:var(--mint); font-weight:600}
-#readout {margin:8px 0; padding:9px 12px; background:var(--panel); border-radius:12px; overflow-wrap:anywhere}
-#status {font-size:13px; margin:0 0 3px; color:var(--dim)}
-.result {justify-content:space-between; font-size:13px; min-height:24px}
-#quick-id {font-size:15px; color:var(--ink)}
-#quick-year {color:var(--dim); text-align:right}
-#quick-worth {color:var(--mint)}
-.actions {margin:8px 0}
-.actions button {padding:9px 5px; flex:1}
-#one-scan {width:100%; margin-bottom:8px}
-details {border-top:1px solid var(--line); padding:3px 2px; overflow-wrap:anywhere}
-details[open] {padding-bottom:12px}
-summary {min-height:44px; cursor:pointer; padding:11px 2px; font-size:15px; font-weight:600}
-summary {list-style:none}
-summary::-webkit-details-marker {display:none}
-summary::before {content:'›'; float:right; color:var(--dim); margin-right:7px; font-size:19px; line-height:1}
-details[open] > summary::before {transform:rotate(90deg)}
-#last-scan summary {color:var(--dim)}
-img {width:100%; max-height:320px; object-fit:contain; display:block; border-radius:10px}
-p,ul {font-size:14px; margin:6px 0 11px; color:var(--dim)}
-a {color:var(--accent)}
-label {display:block; min-width:0; font-size:14px; margin-top:6px}
-input {display:block; width:100%; margin:4px 0 10px; background:var(--panel); font-size:16px}
-input[type="checkbox"] {margin:0; min-height:auto; width:19px; height:19px; flex:none; accent-color:var(--accent)}
-.option {min-height:44px; margin-bottom:5px}
-.pair {display:grid; gap:9px; grid-template-columns:1fr 1fr}
-fieldset {border-radius:9px; border:1px solid var(--line); min-inline-size:0; margin:11px 0}
-legend {font-size:14px; color:var(--mint)}
-footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
-@media (max-width:360px) {main {padding-inline:8px} button {font-size:12px} h1 {font-size:18px} .actions {gap:5px}}
-@media (orientation:landscape) and (max-height:550px) {
-  main {width:min(100%,880px); padding-inline:max(16px,env(safe-area-inset-left),env(safe-area-inset-right))}
-  #scene {display:grid; grid-template-columns: min(38%,calc((100svh - 72px)*.8)) 1fr; gap:4px 15px; align-items:center}
-  #screen {grid-row:1 / 4; width:100%}
-}
-
-/* The compact label is also the handle for a parked-car field card. */
-#tag {
-  pointer-events:auto; touch-action:manipulation; text-align:left; color:var(--ink);
-  background:rgba(10,17,23,.96); padding:8px 25px 8px 11px; border-radius:10px;
-  min-height:48px; max-width:min(203px,68%); box-shadow:0 4px 12px #03080b3b;
-}
-#tag strong {font-size:15px; font-weight:670; letter-spacing:-.32px}
-#tag span {font-size:12px; font-weight:500}
-.tag-open {position:absolute; right:7px; top:calc(50% - 7px); color:var(--accent)}
-#tag[data-kind="visual"],#tag[data-kind="vin"] {border-left-color:var(--mint)}
-#tag[data-kind="visual"] .tag-open,#tag[data-kind="vin"] .tag-open {color:var(--mint)}
-#vehicle {
-  position:fixed; inset:auto 0 0; width:min(100%,520px); max-width:100%;
-  margin:auto auto 0; padding:0 16px max(12px,env(safe-area-inset-bottom));
-  background:#101920; color:var(--ink); border:1px solid #45515b; border-bottom:0;
-  border-radius:23px 23px 0 0; box-shadow:0 -14px 48px #0006;
-  max-height:88svh; overflow:hidden;
-}
-#vehicle[open] {display:flex; flex-direction:column}
-#vehicle::backdrop {background:#0205086e}
-#vehicle .vehicle-heading {padding-top:16px; margin-bottom:14px; align-items:center; justify-content:space-between}
-.vehicle-label {min-width:0}
-#vehicle-source {display:flex; gap:7px; align-items:center; font-size:11px; letter-spacing:1.1px; font-weight:700; color:var(--accent); text-transform:uppercase}
-#vehicle-source::before {content:""; width:6px; height:6px; border-radius:100%; background:currentColor}
-#vehicle[data-kind="visual"] #vehicle-source,#vehicle[data-kind="vin"] #vehicle-source {color:var(--mint)}
-#vehicle-title {margin:3px 0 0; font-size:clamp(21px,6.1vw,27px); line-height:1.18; letter-spacing:-.8px; overflow-wrap:anywhere}
-#vehicle-close {display:grid; place-items:center; width:44px; flex:0 0 44px; border-radius:50%; border-color:#ffffff13; background:#22303b}
-.vehicle-tabs {display:grid; grid-template-columns:1fr 1fr 1fr 1.1fr; padding:3px; gap:2px; background:#070e15; border-radius:13px}
-.vehicle-tabs button {border:none; background:none; padding:6px 2px; font-size:13px; color:var(--dim)}
-.vehicle-tabs button[aria-selected="true"] {color:#fff; background:#283a48; box-shadow:0 1px 4px #03080c80}
-#vehicle-page {position:relative; overflow-y:auto; overscroll-behavior:contain; min-height:0; padding:12px 1px 6px; scrollbar-width:thin}
-#vehicle-page:focus-visible {outline:1px solid var(--accent); outline-offset:1px}
-#vehicle-page dl {margin:0 0 12px}
-#vehicle-page dl div {display:flex; align-items:baseline; gap:16px; justify-content:space-between; padding:10px 0; border-bottom:1px solid #ffffff15}
-#vehicle-page dd {text-align:right; font-weight:590; margin:0; overflow-wrap:anywhere}
-#vehicle-page dt {font-size:13px; flex-shrink:0; color:var(--dim)}
-#vehicle-page p {font-size:14px; margin:5px 0 10px; line-height:1.45}
-#vehicle-page h3 {font-size:17px; margin:4px 0 6px; letter-spacing:-.23px}
-#vehicle-page .car-money {color:var(--mint); font-size:24px; letter-spacing:-.7px; font-weight:640; font-variant-numeric:tabular-nums}
-.vehicle-actions {display:flex; align-items:center; gap:8px; padding-top:10px; border-top:1px solid var(--line)}
-.vehicle-actions button {flex:1; padding:8px 7px}
-#car-compare {text-align:left; flex:1.6; display:flex; justify-content:space-between; align-items:center; padding-inline:11px}
-#car-compare span {color:var(--accent); font-size:18px}
-.car-cues {display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:12px 0}
-.car-cues section {background:#1b2934; padding:11px; border-radius:12px; overflow-wrap:anywhere}
-.car-cues section:first-child {border-top:2px solid var(--accent)}
-.car-cues section:last-child {border-top:2px solid #7892a4}
-.car-cues b {font-size:14px; letter-spacing:-.2px}
-#vehicle-page .car-cues p {margin:7px 0; font-size:13px}
-#vehicle-page .option {display:flex; gap:10px; margin:5px 0; align-items:center; font-size:14px}
-#vehicle-page .fine {color:#a8b8c5; font-size:12px}
-#vehicle-page .car-emphasis {color:var(--mint)}
-@media (max-width:360px) {
-  #vehicle {padding-inline:10px}
-  .vehicle-tabs button, .vehicle-actions button {font-size:12px}
-  #car-compare {padding-inline:6px}
-  #tag strong {font-size:14px}
-}
-@media (max-height:480px) {
-  #vehicle {max-height:99svh}
-  #vehicle .vehicle-heading {padding-top:5px; margin-bottom:5px}
-  #vehicle-title {font-size:18px}
-}
-
-/* A stationary route to the same card is easier to reach during a hand pan. */
-#quick-id {text-align:left; padding:0; border:0; background:none; font-weight:630; overflow-wrap:anywhere; min-height:44px; margin:-6px 0}
-#quick-id:disabled {color:var(--dim); min-height:28px; margin:0}
-#quick-id:enabled::after {content:"  ›"; white-space:pre; color:var(--accent)}
-
-#scan-stage {font-size:12px; font-weight:650; color:var(--mint); margin-bottom:2px}
-#scan-log {white-space:pre-line; font-size:13px; font-variant-numeric:tabular-nums; line-height:1.55}
-#scan-info {overflow-wrap:anywhere}
-#manual-copy {width:100%; font:16px/1.4 system-ui; color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px}
-#copy-note:empty {display:none}
-
-/* lab.4 look: dark glass tag, scan brackets, amber "?" for any camera guess. */
-:root {--accent:#36e2f5; --mint:#7ef0c4; --guess:#ffb020}
-.primary {color:#04191c}
-#lockbox {position:absolute; pointer-events:none; border-radius:2px;
+#anchor,#leader,#tag,#release,#armed {position:absolute}
+#lockbox {position:absolute; pointer-events:none; --c:var(--xenon);
   background:
-    linear-gradient(var(--accent),var(--accent)) top left/18px 3px,linear-gradient(var(--accent),var(--accent)) top left/3px 18px,
-    linear-gradient(var(--accent),var(--accent)) top right/18px 3px,linear-gradient(var(--accent),var(--accent)) top right/3px 18px,
-    linear-gradient(var(--accent),var(--accent)) bottom left/18px 3px,linear-gradient(var(--accent),var(--accent)) bottom left/3px 18px,
-    linear-gradient(var(--accent),var(--accent)) bottom right/18px 3px,linear-gradient(var(--accent),var(--accent)) bottom right/3px 18px;
-  background-repeat:no-repeat; filter:drop-shadow(0 0 1px #000a)}
-#tag {background:rgba(8,12,16,.86); border:1px solid rgba(54,226,245,.5); border-left:1px solid rgba(54,226,245,.5);
-  border-radius:13px; padding:9px 26px 9px 12px; box-shadow:0 8px 24px #0006}
-#tag strong {font-size:17px; font-weight:750; letter-spacing:-.3px}
-#tag #tag-data {color:#9fe9f2; font-weight:600}
-.q {display:inline-block; margin-left:6px; padding:0 6px; border-radius:5px; background:var(--guess); color:#1a1200;
-  font-weight:800; line-height:1.25; letter-spacing:0}
+    linear-gradient(var(--c),var(--c)) top left/22px 3px, linear-gradient(var(--c),var(--c)) top left/3px 22px,
+    linear-gradient(var(--c),var(--c)) top right/22px 3px, linear-gradient(var(--c),var(--c)) top right/3px 22px,
+    linear-gradient(var(--c),var(--c)) bottom left/22px 3px, linear-gradient(var(--c),var(--c)) bottom left/3px 22px,
+    linear-gradient(var(--c),var(--c)) bottom right/22px 3px, linear-gradient(var(--c),var(--c)) bottom right/3px 22px;
+  background-repeat:no-repeat; filter:drop-shadow(0 0 4px rgba(168,216,255,.55)) drop-shadow(0 0 1px #000)}
+#anchor {width:7px; height:7px; border-radius:50%; transform:translate(-50%,-50%); background:var(--xenon); box-shadow:0 0 0 3px #0008}
+#leader {height:1.5px; background:var(--xenon); transform-origin:left center; box-shadow:0 0 2px #000a}
+
+/* The tag: the HUD readout projected next to the car. Its left edge says how sure it is. */
+#tag {pointer-events:auto; touch-action:manipulation; text-align:left; color:var(--ink);
+  width:max-content; max-width:min(212px,68%); min-height:48px; padding:10px 28px 10px 13px; overflow-wrap:anywhere;
+  border-radius:14px; background:var(--glass); -webkit-backdrop-filter:blur(16px) saturate(1.4); backdrop-filter:blur(16px) saturate(1.4);
+  border:.5px solid rgba(255,255,255,.16); box-shadow:inset 3px 0 0 var(--xenon), 0 10px 30px #0007}
+#tag[data-kind="tentative"] {box-shadow:inset 3px 0 0 var(--guess), 0 10px 30px #0007}
+#tag[data-kind="visual"],#tag[data-kind="vin"] {box-shadow:inset 3px 0 0 var(--ok), 0 10px 30px #0007}
+#tag strong {display:block; font-size:18px; font-weight:700; line-height:1.2; letter-spacing:-.35px}
+#tag span {display:block; font-size:13px; color:var(--dim); margin-top:3px}
+#tag #tag-data {font-family:var(--numbers); font-weight:600; color:#cfe8ff; font-variant-numeric:tabular-nums}
+#tag #tag-worth {font-family:var(--numbers); font-weight:650; color:var(--ok); font-variant-numeric:tabular-nums}
+.tag-open {position:absolute; right:9px; top:calc(50% - 7px); color:var(--xenon)}
 .worth-none {display:none}
 #tag[data-kind="tentative"] #tag-worth[hidden] + .worth-none,
 #tag[data-kind="visual"] #tag-worth[hidden] + .worth-none,
-#tag[data-kind="vin"] #tag-worth[hidden] + .worth-none {display:block; color:var(--dim); border-top:1px solid #ffffff1f; margin-top:5px; padding-top:4px}
-#vehicle {background:#0b0f14; border-color:rgba(54,226,245,.35)}
-#vehicle-title .q {font-size:.8em; vertical-align:.12em}
-.steps {list-style:none; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin:0 0 12px; padding:0}
-.steps li {font-size:12px; color:var(--dim); border-top:4px solid #ffffff2e; padding-top:5px; border-radius:2px}
-#vehicle[data-level="1"] .steps li:nth-child(-n+1),
-#vehicle[data-level="2"] .steps li:nth-child(-n+2),
-#vehicle[data-level="3"] .steps li {border-top-color:var(--accent); color:var(--ink)}
-#vehicle[data-level="0"] .steps,#vehicle:not([data-level]) .steps {display:none}
-.vehicle-tabs button[aria-selected="true"] {color:#04191c; background:var(--accent)}
-#tag .q {display:inline-block; margin:0 0 0 6px; font-size:14px; color:#1a1200; font-weight:800; vertical-align:.1em}
+#tag[data-kind="vin"] #tag-worth[hidden] + .worth-none {display:block; color:var(--dim); border-top:.5px solid rgba(255,255,255,.14); margin-top:6px; padding-top:5px}
+/* "?" on anything the camera guessed. */
+.q {display:inline-block; margin-left:6px; padding:0 6px; border-radius:6px; background:var(--guess); color:#1d1300;
+  font-weight:800; line-height:1.3; letter-spacing:0}
+#tag .q {display:inline-block; margin:0 0 0 6px; font-size:14px; color:#1d1300; vertical-align:.1em}
 
-/* v0.15: candidate outlines after an ambiguous tap, and the scan counter. */
-#choices {position:absolute; inset:0; pointer-events:none}
-#choices div {position:absolute; border:2px dashed #ffb020; border-radius:6px; box-shadow:0 0 0 1px #0008}
-#scans-left {margin:2px 0 0; font-size:12px; color:var(--dim)}
-#scans-left:empty {display:none}
-#garage {margin:8px 0}
-#garage h2 {font-size:13px; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); margin:4px 2px 6px}
-#garage-list {display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; scroll-snap-type:x proximity}
-.garage-card {flex:0 0 132px; display:flex; flex-direction:column; align-items:flex-start; gap:3px; padding:6px; text-align:left; scroll-snap-align:start; background:var(--panel)}
-.garage-card[aria-expanded=true] {border-color:var(--accent)}
-.garage-card img {width:100%; height:72px; object-fit:cover; border-radius:6px; background:#000}
-.garage-card strong {font-size:13px; line-height:1.2}
-.garage-card span {font-size:11px; color:var(--dim)}
-#garage-detail {margin-top:6px; padding:9px 12px; background:var(--panel); border-radius:12px}
-#garage-detail dl {margin:0; display:grid; gap:4px}
-#garage-detail dl div {display:flex; justify-content:space-between; gap:12px; font-size:14px}
-#garage-detail dt {color:var(--dim)}
-#garage-detail dd {margin:0; text-align:right}
-#garage-detail .fine {color:#a8b8c5; font-size:12px; margin:8px 0 0}
-#build-tag {font:600 10px ui-monospace,monospace; color:#7fe7ff; border:1px solid #7fe7ff66; border-radius:4px; padding:1px 4px; margin-left:6px; vertical-align:middle}
+#release,#armed {background:var(--glass); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); border-radius:12px}
+#release {right:10px; bottom:10px; font-size:14px; min-height:40px; padding:8px 14px}
+#armed {top:12px; left:50%; transform:translateX(-50%); padding:6px 12px; font-size:13px; font-weight:600; white-space:nowrap; color:var(--xenon); pointer-events:none}
 
-/* v0.17 signal lost: the tag stays, dimmed, while the same car is re-acquired. */
-#hud[data-searching] #tag {opacity:.6; filter:saturate(.35)}
-#hud[data-searching] #tag::before {content:"SIGNAL LOST · RE-ACQUIRING"; position:absolute; left:8px; top:-17px;
-  font:700 9px/14px ui-monospace,monospace; letter-spacing:.08em; color:#ffb020; background:#000c; padding:0 5px; border-radius:3px;
-  animation:blink .8s steps(2) infinite}
+/* Re-acquiring a lost car: the tag stays, dimmed. */
+#hud[data-searching] #tag {opacity:.6; filter:saturate(.3)}
+#hud[data-searching] #tag::before {content:"Finding it again…"; position:absolute; left:10px; top:-24px;
+  font:600 12px/20px -apple-system,system-ui,sans-serif; color:var(--guess); background:#000b; padding:0 8px; border-radius:6px;
+  animation:blink .9s steps(2) infinite}
 #hud[data-searching] #lockbox {opacity:.5; animation:blink 1s steps(2) infinite}
 #hud[data-searching] #leader, #hud[data-searching] #anchor {opacity:.3}
 @keyframes blink {50% {opacity:.25}}
 
-/* v0.17 VIN report */
-#vin-report h3 {margin:14px 0 4px; font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--accent)}
-#vin-report dl {margin:0; display:grid; gap:2px}
-#vin-report dl div {display:flex; justify-content:space-between; gap:12px; font-size:14px; border-bottom:1px solid #ffffff10; padding:3px 0}
-#vin-report dt {color:var(--dim)}
-#vin-report dd {margin:0; text-align:right}
-#vin-report .recalls {padding-left:18px; font-size:13px}
-#vin-report .recalls li {margin:6px 0}
-#vin-report .recalls small {color:var(--dim)}
-
-/* v0.17 VIN HUD: a scan box over the middle strip, Watch Dogs style. */
-#vin-hud {position:absolute; left:8%; right:8%; top:30%; height:40%; pointer-events:none;
-  border:1.5px dashed #7fe7ff88; border-radius:6px; overflow:hidden}
-#vin-hud::after {content:""; position:absolute; left:0; right:0; height:2px; top:0; background:linear-gradient(90deg,transparent,#7fe7ff,transparent);
-  box-shadow:0 0 12px #00d0ff; animation:sweep 1.4s linear infinite}
-#vin-hud[data-state="hint"] {border-color:#ffffff44} #vin-hud[data-state="hint"]::after {opacity:.3}
-#vin-hud[data-state="hold"], #vin-hud[data-state="read"] {border:2px solid #7fe7ff; box-shadow:inset 0 0 30px #00d0ff22}
-#vin-hud[data-state="found"] {border:2px solid #4dff9a} #vin-hud[data-state="found"]::after {display:none}
-#vin-hud[data-state="wait"] {border-color:#ffb020aa} #vin-hud[data-state="wait"]::after {display:none}
-#vin-hud-label {position:absolute; left:6px; top:6px; font:700 10px/16px ui-monospace,monospace; letter-spacing:.08em;
-  color:#071016; background:#7fe7ff; padding:0 6px; border-radius:3px}
-#vin-hud[data-state="wait"] #vin-hud-label {background:#ffb020}
-#vin-hud[data-state="found"] #vin-hud-label {background:#4dff9a}
+/* Identifying: a light sweeps down the lock box. */
+#hud[data-scan="scanning"] #lockbox {overflow:hidden}
+#hud[data-scan="scanning"] #lockbox::after {content:""; position:absolute; left:0; right:0; height:2px; top:0;
+  background:linear-gradient(90deg,transparent,var(--xenon),transparent); box-shadow:0 0 14px var(--xenon); animation:sweep 1.1s linear infinite}
+#hud[data-scan="scanning"] #tag-name {letter-spacing:.04em}
 @keyframes sweep {from {top:0} to {top:100%}}
 
-/* v0.17 rarity tiers */
-#tag-tier, .garage-card .tier {display:inline-block; font:700 9px/14px ui-monospace,monospace; letter-spacing:.1em;
-  padding:0 5px; border-radius:3px; color:#071016; background:#9aa6b2; font-style:normal}
-[data-tier="Uncommon"] {background:#4dff9a !important}
-[data-tier="Rare"] {background:#4da3ff !important}
-[data-tier="Epic"] {background:#c77dff !important; box-shadow:0 0 8px #c77dff99}
-[data-tier="Legendary"] {background:#ffb020 !important; box-shadow:0 0 10px #ffb020cc; animation:shine 2s ease-in-out infinite}
-@keyframes shine {50% {filter:brightness(1.35)}}
-#tag-tier {margin-bottom:3px; width:max-content; align-self:flex-start}
+/* VIN reading: a scan window over the middle strip. */
+#vin-hud {position:absolute; left:8%; right:8%; top:30%; height:40%; pointer-events:none; overflow:hidden;
+  border:1.5px dashed rgba(168,216,255,.55); border-radius:10px}
+#vin-hud::after {content:""; position:absolute; left:0; right:0; height:2px; top:0;
+  background:linear-gradient(90deg,transparent,var(--xenon),transparent); box-shadow:0 0 12px var(--xenon); animation:sweep 1.4s linear infinite}
+#vin-hud[data-state="hint"] {border-color:rgba(255,255,255,.3)} #vin-hud[data-state="hint"]::after {opacity:.3}
+#vin-hud[data-state="hold"],#vin-hud[data-state="read"] {border:2px solid var(--xenon); box-shadow:inset 0 0 30px rgba(168,216,255,.12)}
+#vin-hud[data-state="found"] {border:2px solid var(--ok)} #vin-hud[data-state="found"]::after {display:none}
+#vin-hud[data-state="wait"] {border-color:rgba(255,179,64,.7)} #vin-hud[data-state="wait"]::after {display:none}
+#vin-hud-label {position:absolute; left:8px; top:8px; font:700 12px/20px -apple-system,system-ui,sans-serif;
+  color:#06121c; background:var(--xenon); padding:0 8px; border-radius:6px}
+#vin-hud[data-state="wait"] #vin-hud-label {background:var(--guess)}
+#vin-hud[data-state="found"] #vin-hud-label {background:var(--ok)}
 
-/* v0.17 spec bars */
-.spec-bars {display:grid; gap:6px; margin:8px 0}
-.spec-bar {display:grid; grid-template-columns:44px 1fr auto; align-items:center; gap:8px; font-size:12px}
-.spec-bar span {color:var(--dim); font:600 10px ui-monospace,monospace; letter-spacing:.06em; text-transform:uppercase}
-.spec-bar i {position:relative; height:7px; border-radius:4px; background:#ffffff14; overflow:visible}
-.spec-bar i::before {content:""; position:absolute; inset:0; width:calc(var(--fill) * 100%); border-radius:4px;
-  background:linear-gradient(90deg,#00d0ff,#7fe7ff); box-shadow:0 0 8px #00d0ff88; animation:grow .7s ease-out}
-.spec-bar i b {position:absolute; top:-3px; width:2px; height:13px; background:#ffb020; box-shadow:0 0 6px #ffb020}
-.spec-bar strong {font:700 12px ui-monospace,monospace}
-.spec-bar small {grid-column:2 / 4; color:#ffb020; font-size:11px; margin-top:-3px}
+/* ---------- Below the camera: what's locked right now ---------- */
+#readout {margin:10px 0; padding:12px 14px; background:var(--graphite); border-radius:16px; overflow-wrap:anywhere}
+#scan-stage {font-size:13px; font-weight:650; color:var(--ok); margin-bottom:2px}
+#status {font-size:14px; margin:0 0 4px; color:var(--dim)}
+.result {justify-content:space-between; font-size:14px; min-height:26px}
+#quick-id {text-align:left; padding:0; background:none; font-size:17px; font-weight:650; color:var(--ink);
+  overflow-wrap:anywhere; min-height:44px; margin:-6px 0}
+#quick-id:disabled {color:var(--dim); font-weight:500; font-size:15px; min-height:28px; margin:0}
+#quick-id:enabled::after {content:"  ›"; white-space:pre; color:var(--xenon)}
+#quick-year {color:var(--dim); text-align:right; font-family:var(--numbers); font-variant-numeric:tabular-nums}
+#quick-worth {color:var(--ok); font-family:var(--numbers); font-variant-numeric:tabular-nums}
+#scans-left {margin:4px 0 0; font-size:13px; color:var(--dim); font-variant-numeric:tabular-nums}
+#scans-left:empty {display:none}
+#live-bars {margin-top:8px}
+#duel {margin:8px 0 0; font-size:13px; line-height:1.45; color:var(--guess)}
+#duel-judge {margin:8px 0 0; font-size:14px; color:var(--dim)}
+#duel-judge button {min-height:36px; padding:4px 10px; font-size:14px}
+#one-scan {width:100%; margin-bottom:10px}
+
+/* Rarity: one small chip, coloured by tier. */
+#tag-tier,.garage-card .tier {display:inline-block; width:max-content; font:700 11px/18px -apple-system,system-ui,sans-serif;
+  padding:0 7px; border-radius:6px; color:#0b0c0e; background:#aab2ba; font-style:normal}
+#tag #tag-tier {display:inline-block; margin:0 0 5px; color:#0b0c0e}
+[data-tier="Uncommon"] {background:var(--ok) !important}
+[data-tier="Rare"] {background:#5aa9ff !important}
+[data-tier="Epic"] {background:#c084fc !important}
+[data-tier="Legendary"] {background:#ffc533 !important; animation:shine 2.4s ease-in-out infinite}
+@keyframes shine {50% {filter:brightness(1.3)}}
+
+/* Spec bars read like a tachometer: lit segments, a marker for the estimate. */
+.spec-bars {display:grid; gap:8px; margin:10px 0}
+.spec-bar {display:grid; grid-template-columns:48px 1fr auto; align-items:center; gap:10px; font-size:13px}
+.spec-bar span {color:var(--dim); font-size:12px; font-weight:600}
+.spec-bar i {position:relative; height:8px; border-radius:2px; background:
+  repeating-linear-gradient(90deg,rgba(255,255,255,.1) 0 7px,transparent 7px 9px)}
+.spec-bar i::before {content:""; position:absolute; inset:0; width:calc(var(--fill) * 100%);
+  background:repeating-linear-gradient(90deg,var(--xenon) 0 7px,transparent 7px 9px); animation:grow .7s ease-out}
+.spec-bar i b {position:absolute; top:-3px; width:2px; height:14px; border-radius:1px; background:var(--guess)}
+.spec-bar strong {font:700 13px var(--numbers); font-variant-numeric:tabular-nums}
+.spec-bar small {grid-column:2 / 4; color:var(--guess); font-size:12px; margin-top:-3px}
 @keyframes grow {from {width:0}}
-#live-bars {margin-top:6px}
 
-/* v0.17 scan animation on the lock box while identifying */
-#hud[data-scan="scanning"] #lockbox {overflow:hidden}
-#hud[data-scan="scanning"] #lockbox::after {content:""; position:absolute; left:0; right:0; height:3px; top:0;
-  background:linear-gradient(90deg,transparent,#7fe7ff,transparent); box-shadow:0 0 14px #00d0ff; animation:sweep 1.1s linear infinite}
-#hud[data-scan="scanning"] #tag-name {letter-spacing:.04em}
-
-/* v0.17 garage header, collection log and compare */
-.garage-head {display:flex; align-items:center; gap:10px}
-.garage-head h2 {margin-right:auto}
-#garage-stats {font:600 11px ui-monospace,monospace; color:var(--accent)}
-#garage-compare[aria-pressed="true"] {background:var(--accent); color:#071016}
-.garage-card[aria-pressed="true"] {outline:2px solid var(--accent); box-shadow:0 0 14px #00d0ff66}
+/* ---------- Scanned cars ---------- */
+#garage {margin:14px 0}
+.garage-head {display:flex; align-items:center; gap:10px; margin:0 2px 8px}
+#garage h2 {font-size:20px; font-weight:700; letter-spacing:-.3px; margin:0 auto 0 0}
+#garage-stats {font:600 13px var(--numbers); color:var(--dim)}
+#garage-compare {min-height:36px; padding:6px 12px; font-size:14px}
+#garage-compare[aria-pressed="true"] {background:var(--xenon); color:#06121c}
+#garage-list {display:flex; gap:10px; overflow-x:auto; padding-bottom:4px; scroll-snap-type:x proximity; scrollbar-width:none}
+.garage-card {flex:0 0 138px; display:flex; flex-direction:column; align-items:flex-start; gap:4px; padding:7px 7px 9px;
+  text-align:left; scroll-snap-align:start; background:var(--graphite); border-radius:14px}
+.garage-card[aria-expanded="true"] {box-shadow:inset 0 0 0 1.5px var(--xenon)}
+.garage-card[aria-pressed="true"] {box-shadow:inset 0 0 0 2px var(--xenon)}
+.garage-card img {width:100%; height:76px; object-fit:cover; border-radius:9px; background:#000}
+.garage-card strong {font-size:14px; line-height:1.2}
+.garage-card span {font-size:12px; color:var(--dim)}
 .garage-card .tier {margin:2px 0}
-#garage-compare-view table {width:100%; border-collapse:collapse; font-size:13px; margin-top:8px}
-#garage-compare-view th {text-align:left; color:var(--dim); font-weight:600; padding:4px 6px 4px 0; white-space:nowrap}
-#garage-compare-view td {padding:4px 6px; border-bottom:1px solid #ffffff10; width:42%}
-#garage-compare-view td.win {color:#4dff9a; font-weight:700}
+#compare-hint {margin:0 2px 8px}
+#garage-detail,#garage-compare-view {margin-top:8px; padding:12px 14px; background:var(--graphite); border-radius:16px}
+#garage-detail dl {margin:0; display:grid}
+#garage-detail dl div {display:flex; justify-content:space-between; gap:12px; font-size:15px; padding:7px 0; border-bottom:.5px solid var(--rule)}
+#garage-detail dl div:last-child {border-bottom:0}
+#garage-detail dt {color:var(--dim)}
+#garage-detail dd {margin:0; text-align:right}
+#garage-detail .fine {color:var(--dim); font-size:12px; margin:8px 0 0}
+#garage-compare-view table {width:100%; border-collapse:collapse; font-size:14px}
+#garage-compare-view th {text-align:left; color:var(--dim); font-weight:500; padding:6px 8px 6px 0; white-space:nowrap}
+#garage-compare-view td {padding:6px 8px; border-bottom:.5px solid var(--rule); width:42%}
+#garage-compare-view td.win {color:var(--ok); font-weight:700}
 .compare-bars {display:grid; grid-template-columns:1fr 1fr; gap:12px}
-#duel {margin:6px 0 0; font:600 12px/1.4 ui-monospace,monospace; color:#ffb020}
-#duel-judge {margin-top:6px; font-size:13px; color:#ffb020}
-#duel-judge button {min-height:36px; padding:4px 10px}
-#duel-rival {margin-left:auto; min-height:36px; font-size:15px}
 
-/* v0.19 Live mode toggle on the camera */
-#live-toggle {position:absolute; left:10px; top:10px; z-index:6; font:800 11px/1 ui-monospace,monospace; letter-spacing:.14em;
-  padding:7px 10px 7px 22px; border-radius:14px; color:#e9fbff; background:#0b1720cc; border:1px solid #7fe7ff55; min-height:0}
-#live-toggle::before {content:""; position:absolute; left:9px; top:50%; width:7px; height:7px; margin-top:-3.5px; border-radius:50%; background:#5b6770}
-#live-toggle[aria-pressed="true"] {border-color:#ff3b5c; box-shadow:0 0 12px #ff3b5c66}
-#live-toggle[aria-pressed="true"]::before {background:#ff3b5c; box-shadow:0 0 8px #ff3b5c; animation:blink 1.2s steps(2) infinite}
+/* ---------- Settings and tools: grouped like iOS Settings ---------- */
+details {background:var(--graphite); border-radius:16px; margin:10px 0; padding:0 14px; overflow-wrap:anywhere}
+details[open] {padding-bottom:12px}
+summary {list-style:none; min-height:50px; display:flex; align-items:center; justify-content:space-between; gap:10px;
+  cursor:pointer; padding:12px 0; font-size:16px; font-weight:600}
+summary::-webkit-details-marker {display:none}
+summary::after {content:""; flex:none; width:8px; height:8px; margin-right:4px; border:solid var(--dim); border-width:0 2px 2px 0;
+  transform:rotate(-45deg); transition:transform .2s}
+details[open] > summary {border-bottom:.5px solid var(--rule); margin-bottom:8px}
+details[open] > summary::after {transform:rotate(45deg)}
+details details {background:var(--raised); padding:0 12px}
+#last-scan summary {color:var(--dim)}
+#scan-log {white-space:pre-line; font-size:13px; font-variant-numeric:tabular-nums; line-height:1.55}
+#manual-copy {width:100%; font:15px/1.4 -apple-system,system-ui,sans-serif; color:var(--ink); background:var(--raised); border:0; border-radius:10px; padding:10px}
+#copy-note:empty {display:none}
+#duel-rival {margin-left:auto}
+#duel-reset {min-height:40px; font-size:14px; padding:8px 12px}
 
-/* v0.19 floating name tags on cars already scanned */
-#outlines .ghost[data-name]::after {content:attr(data-name); position:absolute; left:0; bottom:100%; margin-bottom:4px;
-  max-width:180%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
-  font:700 11px/16px ui-monospace,monospace; color:#e9fbff; background:#0b1720dd; border:1px solid #7fe7ff88;
-  border-left:3px solid #7fe7ff; padding:0 6px; border-radius:3px}
-#outlines .ghost[data-tier="Rare"]::after {border-left-color:#4da3ff}
-#outlines .ghost[data-tier="Epic"]::after {border-left-color:#c77dff}
-#outlines .ghost[data-tier="Legendary"]::after {border-left-color:#ffb020}
+/* VIN report */
+#vin-report h3 {margin:16px 0 4px; font-size:15px; font-weight:700; color:var(--ink)}
+#vin-report dl {margin:0; display:grid}
+#vin-report dl div {display:flex; justify-content:space-between; gap:12px; font-size:14px; border-bottom:.5px solid var(--rule); padding:6px 0}
+#vin-report dt {color:var(--dim)}
+#vin-report dd {margin:0; text-align:right}
+#vin-report .recalls {padding-left:18px; font-size:14px}
+#vin-report .recalls li {margin:8px 0}
+#vin-report .recalls small {color:var(--dim)}
+
+footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
+
+/* ---------- Vehicle sheet ---------- */
+#vehicle {position:fixed; inset:auto 0 0; width:min(100%,540px); max-width:100%; max-height:88svh; overflow:hidden;
+  margin:auto auto 0; padding:0 16px max(14px,env(safe-area-inset-bottom));
+  color:var(--ink); background:#141618; border:0; border-radius:24px 24px 0 0; box-shadow:0 -20px 60px #000a}
+#vehicle[open] {display:flex; flex-direction:column}
+#vehicle::before {content:""; align-self:center; flex:none; width:38px; height:5px; margin-top:7px; border-radius:3px; background:#4a4f55}
+#vehicle::backdrop {background:rgba(0,0,0,.5)}
+#vehicle .vehicle-heading {padding-top:10px; margin-bottom:14px; align-items:center; justify-content:space-between}
+.vehicle-label {min-width:0}
+#vehicle-source {display:flex; gap:7px; align-items:center; font-size:13px; font-weight:600; color:var(--guess)}
+#vehicle-source::before {content:""; width:7px; height:7px; border-radius:50%; background:currentColor}
+#vehicle[data-kind="visual"] #vehicle-source,#vehicle[data-kind="vin"] #vehicle-source {color:var(--ok)}
+#vehicle-title {margin:3px 0 0; font-size:clamp(23px,6.6vw,30px); font-weight:750; line-height:1.15; letter-spacing:-.8px; overflow-wrap:anywhere}
+#vehicle-title .q {font-size:.75em; vertical-align:.14em}
+#vehicle-close {display:grid; place-items:center; width:44px; flex:0 0 44px; padding:0; border-radius:50%; color:var(--dim); background:var(--raised)}
+/* How sure: three rails fill as the evidence grows. */
+.steps {list-style:none; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin:0 0 14px; padding:0}
+.steps li {font-size:12px; color:var(--dim); border-top:3px solid #33373c; padding-top:6px}
+#vehicle[data-level="1"] .steps li:nth-child(1) {border-top-color:var(--guess); color:var(--ink)}
+#vehicle[data-level="2"] .steps li:nth-child(-n+2),
+#vehicle[data-level="3"] .steps li {border-top-color:var(--ok); color:var(--ink)}
+#vehicle[data-level="0"] .steps,#vehicle:not([data-level]) .steps {display:none}
+/* iOS segmented control */
+.vehicle-tabs {display:grid; grid-template-columns:1fr 1fr 1fr 1.1fr; gap:2px; padding:2px; background:#2a2d31; border-radius:11px}
+.vehicle-tabs button {min-height:44px; padding:6px 2px; font-size:14px; font-weight:600; color:var(--dim); background:none; border-radius:9px}
+.vehicle-tabs button[aria-selected="true"] {color:var(--ink); background:#45494f; box-shadow:0 2px 6px #0006}
+#vehicle-page {position:relative; overflow-y:auto; overscroll-behavior:contain; min-height:0; padding:12px 1px 6px; scrollbar-width:thin}
+#vehicle-page:focus-visible {outline:1px solid var(--xenon); outline-offset:1px}
+#vehicle-page dl {margin:0 0 12px}
+#vehicle-page dl div {display:flex; align-items:baseline; gap:16px; justify-content:space-between; padding:11px 0; border-bottom:.5px solid var(--rule)}
+#vehicle-page dt {font-size:14px; flex-shrink:0; color:var(--dim)}
+#vehicle-page dd {margin:0; text-align:right; font-weight:600; overflow-wrap:anywhere}
+#vehicle-page p {font-size:14px; margin:6px 0 10px; line-height:1.45}
+#vehicle-page h3 {font-size:18px; font-weight:700; margin:6px 0 6px; letter-spacing:-.25px}
+#vehicle-page .car-money {color:var(--ok); font:700 28px var(--numbers); letter-spacing:-.6px; font-variant-numeric:tabular-nums}
+#vehicle-page .option {display:flex; gap:12px; margin:6px 0; align-items:center; font-size:15px}
+#vehicle-page .fine {color:var(--dim); font-size:12px}
+#vehicle-page .car-emphasis {color:var(--ok)}
+.car-cues {display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:12px 0}
+.car-cues section {background:var(--graphite); padding:12px; border-radius:14px; overflow-wrap:anywhere}
+.car-cues section:first-child {box-shadow:inset 0 3px 0 var(--xenon)}
+.car-cues section:last-child {box-shadow:inset 0 3px 0 #6b737a}
+.car-cues b {font-size:15px; letter-spacing:-.2px}
+#vehicle-page .car-cues p {margin:7px 0; font-size:13px}
+.vehicle-actions {display:flex; align-items:center; gap:8px; padding-top:12px; border-top:.5px solid var(--rule)}
+.vehicle-actions button {flex:1; min-height:48px; padding:8px 8px}
+#car-compare {flex:1.6; display:flex; justify-content:space-between; align-items:center; text-align:left; padding-inline:14px}
+#car-compare span {color:var(--xenon); font-size:20px}
+
+/* ---------- Sizes ---------- */
+@media (max-width:360px) {
+  main {padding-inline:8px}
+  button {font-size:13px}
+  h1 {font-size:20px}
+  .actions {gap:6px}
+  #vehicle {padding-inline:10px}
+  .vehicle-tabs button,.vehicle-actions button {font-size:12px}
+  #car-compare {padding-inline:8px}
+  #tag strong {font-size:15px}
+}
+@media (max-height:480px) {
+  #vehicle {max-height:99svh}
+  #vehicle .vehicle-heading {padding-top:4px; margin-bottom:5px}
+  #vehicle-title {font-size:19px}
+}
+@media (orientation:landscape) and (max-height:550px) {
+  main {width:min(100%,900px)}
+  #scene {display:grid; grid-template-columns:min(40%,calc((100svh - 80px)*.8)) 1fr; gap:4px 16px; align-items:center}
+  #screen {grid-row:1 / 4; width:100%}
+}
+@media (prefers-reduced-motion:reduce) {
+  /* decorative loops stop; the hold ring still fills, since it answers the finger */
+  #live-toggle::before,#hud *,#hud::before,#hud *::before,#hud *::after,#vin-hud::after,[data-tier],#hold-ring.held {animation:none !important}
+}
+/* On the home screen the app runs full screen: let the header clear the status bar. */
+@media (display-mode:standalone) {
+  main {padding-top:max(12px,env(safe-area-inset-top))}
+}
 </style>
 </head>
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.21.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.22.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -386,7 +421,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       <div id="aim-reticle" hidden aria-hidden="true"><span></span></div>
       <div id="checking-guide" hidden aria-hidden="true"></div>
       <div id="outlines" aria-hidden="true"></div>
-      <button id="live-toggle" type="button" aria-pressed="false" title="Live mode: point and hold to identify">LIVE</button>
+      <button id="live-toggle" type="button" aria-pressed="false" title="Live mode: point and hold to identify">Live</button>
       <div id="vin-hud" hidden aria-hidden="true"><span id="vin-hud-label"></span></div>
       <div id="choices" hidden aria-hidden="true"></div>
       <div id="hud" hidden>
@@ -429,7 +464,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     </section>
   </div>
   <details id="scan-info">
-    <summary>Scan details · last attempt</summary>
+    <summary>Scan details</summary>
     <p id="scan-log">Start the camera, then tap one car.</p>
     <div class="actions">
       <button id="copy-report" type="button" disabled>Copy details</button>
@@ -440,7 +475,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     <p>Scan times start at the last tap or hands-free scan. A failed local check shows its own duration. Local only tracks without requesting a name. Copy includes status, timing and image dimensions. It leaves out photos, vehicle names, locations and account details.</p>
   </details>
   <details id="last-scan" hidden>
-    <summary>Last scan · history</summary>
+    <summary>Last scan</summary>
     <p>This record belongs to a previous capture. It does not follow the camera.</p>
     <strong id="scan-result"></strong>
     <p id="scan-note"></p>
@@ -448,7 +483,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     <button id="clear-scan" type="button">Clear history</button>
   </details>
   <details id="live-setup">
-    <summary>Live ID and hands-free</summary>
+    <summary>ID setup</summary>
     <p>Tracking is local. Enabling Live ID sends one cropped photo per scan to your existing Cloudflare Worker and Workers AI. No video or audio. Use only while parked. Keep people and readable plates out of view. Automatic redaction is unavailable.</p>
     <label for="worker">Worker URL</label>
     <input id="worker" type="url" placeholder="https://…workers.dev" autocapitalize="none" spellcheck="false" autocomplete="off">
@@ -478,7 +513,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     <p id="vision-status" role="status">Live ID is off. No camera uploads.</p>
   </details>
   <details id="worth-panel">
-    <summary>Rough worth · asking prices</summary>
+    <summary>Asking prices</summary>
     <p>Check the vehicle and year first. Use comparable ads around one ZIP. Asking prices can differ from sale or trade-in values.</p>
     <form id="worth-form">
       <div class="pair">
@@ -505,7 +540,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     </form>
   </details>
   <details id="vin-panel">
-    <summary>VIN report · auto-read or type it</summary>
+    <summary>VIN report</summary>
     <form id="vin-form">
       <label for="vin">17-character VIN</label>
       <input id="vin" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false">
@@ -518,7 +553,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     </form>
   </details>
   <details id="snapshot" hidden>
-    <summary>Saved frame · local only</summary>
+    <summary>Saved frame</summary>
     <a id="frame-link" download="car-hud-frame.jpg">Download JPEG</a>
     <img id="saved-frame" alt="Saved camera view">
     <button id="frame-clear" type="button">Discard frame</button>
@@ -546,7 +581,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.21.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.22.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -807,7 +842,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.21.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.22.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -827,7 +862,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
   function render() {
     revision++;
     const lines = receipt.lines(), verdict = receipt.verdict();
-    element("scan-info").querySelector("summary").textContent = verdict ? "Result · " + verdict : "Scan details · last attempt";
+    element("scan-info").querySelector("summary").textContent = verdict ? "Result · " + verdict : "Scan details";
     element("scan-log").textContent = lines.join("\n") || "Start the camera, then tap one car.";
     element("copy-report").disabled = !lines.length;
     element("clear-report").disabled = !lines.length;
@@ -1940,7 +1975,7 @@ footer {margin-top:12px; color:var(--dim); font-size:12px; text-align:center}
     const tier = car?.source === "camera" ? rarity(car) : null;
     el("tag-tier").hidden = !tier;
     if (tier) {
-      el("tag-tier").textContent = tier.toUpperCase();
+      el("tag-tier").textContent = tier;
       el("tag-tier").dataset.tier = tier;
     }
     const bars = car ? barsNode(car) : null;
