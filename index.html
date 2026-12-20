@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ePfed9wPDiNKEY46Qp2gLUDYxhpfw2vtUs5bn0IIZPI=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.30.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-dFwPix6p7yLPJEosxQhVATtYcp7O89rsiS2CNCc25mc=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.31.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -168,7 +168,7 @@ h1 svg {color:var(--xenon)}
   border-radius:14px; background:var(--glass); -webkit-backdrop-filter:blur(16px) saturate(1.4); backdrop-filter:blur(16px) saturate(1.4);
   border:.5px solid rgba(255,255,255,.16); box-shadow:inset 3px 0 0 var(--xenon), 0 10px 30px #0007}
 #tag[data-kind="tentative"] {box-shadow:inset 3px 0 0 var(--guess), 0 10px 30px #0007}
-#tag[data-kind="visual"],#tag[data-kind="vin"] {box-shadow:inset 3px 0 0 var(--ok), 0 10px 30px #0007}
+#tag[data-kind="visual"],#tag[data-kind="vin"],#tag[data-kind="fixed"] {box-shadow:inset 3px 0 0 var(--ok), 0 10px 30px #0007}
 #tag strong {display:block; font-size:18px; font-weight:700; line-height:1.2; letter-spacing:-.35px}
 #tag span[hidden] {display:none}
 #tag span {display:block; font-size:13px; color:var(--dim); margin-top:3px}
@@ -332,7 +332,7 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
 .vehicle-label {min-width:0}
 #vehicle-source {display:flex; gap:7px; align-items:center; font-size:13px; font-weight:600; color:var(--guess)}
 #vehicle-source::before {content:""; width:7px; height:7px; border-radius:50%; background:currentColor}
-#vehicle[data-kind="visual"] #vehicle-source,#vehicle[data-kind="vin"] #vehicle-source {color:var(--ok)}
+#vehicle[data-kind="visual"] #vehicle-source,#vehicle[data-kind="vin"] #vehicle-source,#vehicle[data-kind="fixed"] #vehicle-source {color:var(--ok)}
 #vehicle-title {margin:3px 0 0; font-size:clamp(23px,6.6vw,30px); font-weight:750; line-height:1.15; letter-spacing:-.8px; overflow-wrap:anywhere}
 #vehicle-title .q {font-size:.75em; vertical-align:.14em}
 #vehicle-close {display:grid; place-items:center; width:44px; flex:0 0 44px; padding:0; border-radius:50%; color:var(--dim); background:var(--raised)}
@@ -410,12 +410,33 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 @media (display-mode:standalone) {
   main {padding-top:max(12px,env(safe-area-inset-top))}
 }
+/* v0.31 Fix it: name the car yourself, on the card's identity page. */
+.fix-open {margin-top:12px; background:none; border:1px solid #fff3; color:var(--xenon); border-radius:10px; padding:10px 14px; font-weight:600}
+.fix-form {display:grid; gap:10px; margin-top:12px}
+.fix-form label {display:grid; gap:4px; font-size:13px; color:#fffa}
+.fix-form input {font-size:16px; padding:10px 12px; border-radius:10px; border:1px solid #fff3; background:#0008; color:#fff}
+.fix-actions {display:flex; gap:8px}
+.fix-actions button {flex:1; padding:12px; border-radius:10px; border:0; font-weight:700}
+.fix-actions button[type=submit] {background:var(--xenon); color:#000}
+/* v0.31 car log tools: sort and filter, and removing one car. */
+#garage-tools {display:flex; gap:12px; margin:6px 0 10px; font-size:13px; color:#fffa}
+#garage-tools select {font-size:16px; margin-left:6px; background:#111; color:#fff; border:1px solid #fff3; border-radius:8px; padding:4px 6px}
+.garage-remove {margin-top:10px; background:none; border:1px solid #fff3; color:#ff8a80; border-radius:10px; padding:10px 14px}
+/* v0.31 gliding HUD: the lock box and tag ease to each new position (about 4 camera
+   frames), so detector updates no longer make them jump. data-snap skips it on a new lock. */
+#hud:not([data-snap]) #lockbox {transition:left .12s linear, top .12s linear, width .12s linear, height .12s linear}
+#hud:not([data-snap]) #tag, #hud:not([data-snap]) #anchor {transition:left .15s ease-out, top .15s ease-out}
+@media (prefers-reduced-motion:reduce) {#hud #lockbox, #hud #tag, #hud #anchor {transition:none}}
+/* v0.31 range readout under the lock box's bottom-right corner. */
+#range {position:absolute; right:0; top:100%; margin-top:5px; font:600 12px/16px -apple-system,system-ui,sans-serif;
+  color:var(--xenon); background:#000a; padding:0 6px; border-radius:5px; white-space:nowrap}
+#range:empty {display:none}
 </style>
 </head>
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.30.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.31.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -433,7 +454,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <div id="vin-hud" hidden aria-hidden="true"><span id="vin-hud-label"></span></div>
       <div id="choices" hidden aria-hidden="true"></div>
       <div id="hud" hidden>
-        <div id="lockbox" aria-hidden="true"></div>
+        <div id="lockbox" aria-hidden="true"><span id="range"></span></div>
         <div id="anchor"></div><div id="leader"></div>
         <button id="tag" type="button" aria-haspopup="dialog" aria-controls="vehicle" aria-expanded="false">
           <span id="tag-tier" hidden></span>
@@ -457,6 +478,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     </div>
     <section id="garage" hidden aria-label="Scanned cars">
       <div class="garage-head"><h2>Scanned cars</h2><span id="garage-stats"></span><button id="garage-compare" type="button">Compare</button><button id="garage-export" type="button">Export</button></div>
+      <div id="garage-tools" hidden>
+        <label>Sort <select id="garage-sort"><option value="newest">Newest</option><option value="name">Name</option><option value="rarity">Rarity</option></select></label>
+        <label>Show <select id="garage-filter"><option value="all">All</option><option value="confirmed">Confirmed</option><option value="guesses">Guesses</option></select></label>
+      </div>
       <p id="compare-hint" hidden>Tap two cars to compare them.</p>
       <div id="garage-list"></div>
       <div id="garage-compare-view" hidden></div>
@@ -545,7 +570,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.30.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.31.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -806,7 +831,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.30.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.31.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -1576,6 +1601,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     const best = Number.isInteger(observation.best_year) && record.years && observation.best_year >= record.years.year_from && observation.best_year <= record.years.year_to ? observation.best_year : prior?.best_year ?? null;
     const ai = ["Gemma 4", "Llama 3.2", "Llama 4 Scout", "Qwen 3.8"].includes(observation.ai) ? observation.ai : prior?.ai || null;
     const lookalike = other && key(other) !== key(record.model) ? other : prior?.lookalike && key(prior.lookalike) !== key(record.model) ? prior.lookalike : null;
+    const tell = lookalike ? detailText(observation.tell_apart ?? prior?.tell_apart, 40) : null;
     return {
       ...record,
       trim: trim || prior?.trim || null,
@@ -1583,6 +1609,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       best_year: best,
       ai,
       lookalike,
+      tell_apart: tell,
       badge: observation.badge === true || !!prior?.badge,
       generation: detailText(observation.generation, 40) || prior?.generation || null,
       details: Object.keys(details).length ? details : prior?.details || {},
@@ -1698,6 +1725,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   function evidenceState(car) {
     if (!car) return "unknown";
     if (car.source === "vin") return "vin";
+    if (car.fixed) return "fixed";
     if (car.source === "demo") return "example";
     if (car.source !== "camera") return "unknown";
     const guide = guideFor(car);
@@ -1717,15 +1745,43 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       example: "Simulation only",
       tentative: "Visual guess",
       visual: "Visual match",
-      vin: "Entered VIN"
+      vin: "Entered VIN",
+      fixed: "Fixed by you"
     }[evidenceState(car)];
+    if (car?.fixed) return label2;
     if (car?.source === "vin" && car.vin) return "VIN verified";
     return car?.ai && car.source === "camera" ? label2 + " · " + car.ai : label2;
   }
   function modelYear(car) {
     if (!car?.years) return "Year unconfirmed";
     if (car.source === "vin") return yearText(car.years) + (car.vin ? " · VIN verified" : " · entered VIN");
+    if (car.fixed) return yearText(car.years) + (car.fixed.year ? " · fixed by you" : "? · fixed by you");
+    if (car.catalog === "unlisted") return yearText(car.years) + "? · not in NHTSA list";
     return yearText(car.years) + "?" + (car.best_year && car.years.year_from !== car.years.year_to ? " · likely " + car.best_year : "");
+  }
+  function fixedCar(old, { make, model, year = null }) {
+    const name = identity({ make, model });
+    if (!name) return null;
+    const y = year == null || year === "" ? NaN : Number(year);
+    const given = Number.isInteger(y) && y >= 1900 && y <= (/* @__PURE__ */ new Date()).getFullYear() + 1;
+    const kept = !!old?.make && key(old.make) === key(name.make) && sameModel(old.model, name.model);
+    const years = given ? { year_from: y, year_to: y } : kept ? old.years ?? null : null;
+    return {
+      source: "camera",
+      make: name.make,
+      model: name.model,
+      years,
+      best_year: given ? y : null,
+      trim: null,
+      lookalike: null,
+      clues: old?.clues ?? [],
+      observations: old?.observations ?? [],
+      views: old?.views ?? 1,
+      ai: old?.ai ?? null,
+      details: kept ? old.details ?? {} : {},
+      value: kept ? old.value ?? null : null,
+      fixed: { was: old ? labelFor(old) : "Unidentified", year: given }
+    };
   }
 
   // src/app/stats.mjs
@@ -2069,14 +2125,34 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     mark.textContent = "?";
     target.replaceChildren(label2.slice(0, -1), mark);
   }
-  function draw(box, previous) {
+  var HALF_FOV = Math.tan(31.5 * Math.PI / 180);
+  function rangeMetres(box, videoW, videoH, body = "") {
+    if (!(videoW > 0 && videoH > 0) || box.y <= 1.5 || box.y + box.h >= H - 1.5 || box.h < 8) return null;
+    const focal = Math.max(videoW, videoH) / 2 / HALF_FOV;
+    const shownH = Math.min(videoH, videoW * H / W);
+    const tall = /suv|truck|pickup|van|utility|crossover/i.test(body) ? 1.8 : /sedan|coupe|hatch|wagon|convertible/i.test(body) ? 1.45 : 1.6;
+    const metres = tall * focal / (box.h / H * shownH);
+    return metres > 1 && metres < 200 ? metres : null;
+  }
+  var FEET = /^en-US\b/.test(globalThis.navigator?.language || "en-US");
+  function rangeText(m) {
+    if (m == null) return "";
+    const n2 = FEET ? m * 3.281 : m, step = n2 < 30 ? 1 : 5;
+    return "≈ " + Math.round(n2 / step) * step + (FEET ? " ft" : " m");
+  }
+  function draw(box, previous, body = "") {
     el("checking-guide").hidden = true;
     const frame = el("lockbox").style;
+    const hud = el("hud"), tag = el("tag"), video = el("preview");
+    if (hud.hidden) {
+      hud.dataset.snap = "true";
+      requestAnimationFrame(() => requestAnimationFrame(() => delete hud.dataset.snap));
+    }
     frame.left = box.x * 100 / W + "%";
     frame.top = box.y * 100 / H + "%";
     frame.width = box.w * 100 / W + "%";
     frame.height = box.h * 100 / H + "%";
-    const hud = el("hud"), tag = el("tag"), video = el("preview");
+    text("range", rangeText(rangeMetres(box, video.videoWidth, video.videoHeight, body)));
     hud.hidden = false;
     const p = placeTag(box, video.clientWidth, video.clientHeight, tag.offsetWidth, tag.offsetHeight, previous);
     const pos = (name, x, y) => {
@@ -2094,8 +2170,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     const label2 = car ? labelFor(car) : stage2;
     const year = car?.source === "demo" ? "Simulated" : modelYear(car);
     let data = car ? evidenceLabel(car) : "Local lock";
-    if (car?.years) data = car.source === "vin" ? year : year + (car.source === "camera" && car.ai ? " · " + car.ai : "");
-    if (car?.source === "camera" && car.second) data = (car.years ? year + " · " : "") + (car.second.agree ? "2 AIs agree" : car.second.ai + " says " + car.second.make + " " + car.second.model);
+    if (car?.years) data = car.source === "vin" || car.fixed ? year : year + (car.source === "camera" && car.ai ? " · " + car.ai : "");
+    if (car?.tell_apart && label2.includes(" or ")) data = (car.years ? yearText(car.years) + "? · " : "") + "check the " + car.tell_apart;
+    if (car?.source === "camera" && car.second && !car.fixed) data = (car.years ? year + " · " : "") + (car.second.agree ? "2 AIs agree" : car.second.ai + " says " + car.second.make + " " + car.second.model);
     el("tag").dataset.split = car?.source === "camera" && car.second && !car.second.agree ? "true" : "false";
     el("tag").dataset.kind = evidenceState(car);
     el("quick-id").disabled = false;
@@ -2320,6 +2397,111 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       }
     };
   }
+
+  // src/app/catalog.mjs
+  var BASE = "https://vpic.nhtsa.dot.gov/api/vehicles";
+  var STORE = "car-hud-vpic";
+  var KEEP_MS = 30 * 864e5;
+  var MAX_KEYS = 120;
+  var memo = null;
+  function load() {
+    if (!memo) {
+      try {
+        memo = JSON.parse(localStorage.getItem(STORE)) || {};
+      } catch {
+        memo = {};
+      }
+    }
+    return memo;
+  }
+  function save(all) {
+    const keys = Object.keys(all).sort((a, b) => all[b].at - all[a].at);
+    for (const k of keys.slice(MAX_KEYS)) delete all[k];
+    try {
+      localStorage.setItem(STORE, JSON.stringify(all));
+    } catch {
+    }
+  }
+  async function modelsFor(make, year = null, signal) {
+    const id = key(make) + ":" + (year ?? "all");
+    const all = load();
+    if (all[id] && Date.now() - all[id].at < KEEP_MS) return all[id].models;
+    const path = year ? "/GetModelsForMakeYear/make/" + encodeURIComponent(make) + "/modelyear/" + year : "/GetModelsForMake/" + encodeURIComponent(make);
+    try {
+      const res = await fetch(BASE + path + "?format=json", { signal, cache: "no-store" });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const models = [...new Set((data?.Results || []).map((r) => String(r.Model_Name ?? "").trim()).filter(Boolean))].slice(0, 400);
+      all[id] = { at: Date.now(), models };
+      save(all);
+      return models;
+    } catch {
+      return null;
+    }
+  }
+  function listed(models, model) {
+    const want = key(model);
+    return models.some((m) => sameModel(m, model) || want.length >= 3 && key(m).length >= 3 && (key(m).startsWith(want) || want.startsWith(key(m))));
+  }
+  function sampleYears(from, to) {
+    if (!Number.isInteger(from) || !Number.isInteger(to) || to < from) return [];
+    return [.../* @__PURE__ */ new Set([from, Math.round((from + to) / 2), to])];
+  }
+  async function plausibility(car, signal) {
+    const years = sampleYears(car?.years?.year_from, car?.years?.year_to);
+    if (!car?.make || !car?.model || !years.length) return { status: "unknown" };
+    const lists = await Promise.all(years.map((y) => modelsFor(car.make, y, signal)));
+    if (lists.some((l) => l === null)) return { status: "unknown" };
+    const hits = years.filter((y, i) => listed(lists[i], car.model));
+    if (hits.length) return { status: "listed", years: hits };
+    return lists.every((l) => !l.length) ? { status: "unknown" } : { status: "unlisted", years };
+  }
+  var MAKES = [
+    "Acura",
+    "Alfa Romeo",
+    "Audi",
+    "BMW",
+    "Buick",
+    "Cadillac",
+    "Chevrolet",
+    "Chrysler",
+    "Dodge",
+    "Fiat",
+    "Ford",
+    "Genesis",
+    "GMC",
+    "Honda",
+    "Hyundai",
+    "Infiniti",
+    "Jaguar",
+    "Jeep",
+    "Kia",
+    "Land Rover",
+    "Lexus",
+    "Lincoln",
+    "Mazda",
+    "Mercedes-Benz",
+    "Mercury",
+    "Mini",
+    "Mitsubishi",
+    "Nissan",
+    "Oldsmobile",
+    "Plymouth",
+    "Polestar",
+    "Pontiac",
+    "Porsche",
+    "Ram",
+    "Rivian",
+    "Saab",
+    "Saturn",
+    "Scion",
+    "Subaru",
+    "Suzuki",
+    "Tesla",
+    "Toyota",
+    "Volkswagen",
+    "Volvo"
+  ];
 
   // src/app/track-loss.mjs
   function trackLoss(reason, boxes) {
@@ -2721,19 +2903,91 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     }
     target.append(list);
   }
-  function identityPage(page, car, pair) {
+  function fixForm(page, car, onFix) {
+    const form = node("form", null, "fix-form");
+    form.hidden = true;
+    const input = (id, label2, attrs) => {
+      const wrap = node("label", label2);
+      const box = node("input");
+      box.id = id;
+      Object.assign(box, attrs);
+      wrap.append(box);
+      form.append(wrap);
+      return box;
+    };
+    const makes2 = node("datalist");
+    makes2.id = "fix-makes";
+    for (const m of MAKES) {
+      const o = node("option");
+      o.value = m;
+      makes2.append(o);
+    }
+    const models = node("datalist");
+    models.id = "fix-models";
+    const make = input("fix-make", "Make", { required: true, autocomplete: "off", value: car?.make ?? "" });
+    make.setAttribute("list", "fix-makes");
+    const model = input("fix-model", "Model", { required: true, autocomplete: "off", value: car?.fixed ? car.model : "" });
+    model.setAttribute("list", "fix-models");
+    const year = input("fix-year", "Year (if you know it)", { type: "number", inputMode: "numeric", min: 1900, max: (/* @__PURE__ */ new Date()).getFullYear() + 1 });
+    const note = node("p", null, "fine");
+    const save2 = node("button", "Save fix");
+    save2.type = "submit";
+    const cancel = node("button", "Cancel");
+    cancel.type = "button";
+    const row = node("div", null, "fix-actions");
+    row.append(save2, cancel);
+    form.append(makes2, models, row, note);
+    let asked = "";
+    const suggest = async () => {
+      const m = make.value.trim();
+      if (!m || m === asked) return;
+      asked = m;
+      const list = await modelsFor(m);
+      if (asked !== m) return;
+      models.replaceChildren(...(list || []).slice(0, 300).map((v) => {
+        const o = node("option");
+        o.value = v;
+        return o;
+      }));
+    };
+    make.addEventListener("change", suggest);
+    make.addEventListener("blur", suggest);
+    if (make.value) void suggest();
+    const open = node("button", car ? "Not right? Fix it" : "Know what it is? Name it", "fix-open");
+    open.type = "button";
+    open.addEventListener("click", () => {
+      form.hidden = false;
+      open.hidden = true;
+      (car?.fixed || !car ? model : make).focus();
+    });
+    cancel.addEventListener("click", () => {
+      form.hidden = true;
+      open.hidden = false;
+    });
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const done = onFix({ make: make.value.trim(), model: model.value.trim(), year: year.value ? Number(year.value) : null });
+      note.textContent = done ? "" : "That make and model couldn't be used. Check the spelling.";
+    });
+    page.append(open, form);
+  }
+  function identityPage(page, car, pair, onFix) {
     const state = evidenceState(car);
     if (state === "unknown") {
       page.append(
         node("h3", pair ? "These views disagree" : "No usable identity yet"),
         node("p", pair ? "This lock has no confirmed make, model or year. Compare the two suggestions without applying either." : "A local lock follows the vehicle. For a visual suggestion, enable Live ID and tap the whole car from a front or rear corner.")
       );
+      if (onFix) fixForm(page, null, onFix);
       return;
     }
-    const year = car.years ? yearText(car.years) + (state === "vin" ? "" : "?") : "Unconfirmed";
+    const sure = state === "vin" || state === "fixed" && car.fixed.year;
+    const year = car.years ? yearText(car.years) + (sure ? "" : "?") : "Unconfirmed";
     const rows = [["Make", car.make + (state === "tentative" ? "?" : "")], ["Model", car.model + (state === "tentative" ? "?" : "")]];
+    if (state === "fixed") rows.push(["Camera said", car.fixed.was]);
     if (car.source === "camera" && car.trim) rows.push(["Trim", car.trim + "?"]);
     if (car.source === "camera" && car.lookalike) rows.push(["Could also be", car.lookalike + "?"]);
+    if (car.source === "camera" && car.lookalike && car.tell_apart) rows.push(["Tell them apart by", car.tell_apart]);
     if (car.source === "camera" && car.ai) rows.push(["Answered by", car.ai]);
     rows.push(["Model year", year]);
     fields(page, rows);
@@ -2741,9 +2995,11 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       vin: "The entered VIN decoded successfully. You linked it to this car. The camera cannot verify that association.",
       visual: "Two views and your physical checks support this model. Other vehicles can share those cues. VIN verification is separate.",
       tentative: car.views === 1 ? "A possible match from one view. Keep the whole vehicle in frame and shift slightly for a second angle." : "The model suggestions agree. Matching names alone cannot settle the identity.",
-      example: "This is an example. It does not identify the vehicle in the camera."
+      example: "This is an example. It does not identify the vehicle in the camera.",
+      fixed: "You named this car. Scanned cars keeps your answer, and the AIs were scored against it. Specs and worth are still typical figures for the model."
     };
     page.append(node("p", note[state]));
+    if (onFix && (state === "tentative" || state === "visual" || state === "fixed")) fixForm(page, car, onFix);
   }
   var safetyCache = /* @__PURE__ */ new Map();
   function safetyFor(car) {
@@ -2817,7 +3073,14 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       if (check && !check.guideOnly && car.checks.length)
         summary.push("You checked " + car.checks.length + " of " + check.features.length + " physical details.");
       if (car.years) summary.push("Both views proposed the same broad year range. It can still be wrong.");
-      page.append(node("p", summary.join(" ")), node("p", "The categories come from the visual model. They can be mistaken. No plate or badge check is used as verification.", "fine"));
+      page.append(node("p", summary.join(" ")));
+      const catalog = {
+        listed: "NHTSA lists this model under this make for at least one of these years.",
+        unlisted: "NHTSA doesn't list this model under this make for these years. The AI may have the model or the years wrong.",
+        unknown: "NHTSA's model list couldn't confirm or rule this out (no years, no answer, or a gap in its list)."
+      }[car.catalog];
+      if (catalog) page.append(node("h3", "NHTSA model check"), node("p", catalog));
+      page.append(node("p", "The categories come from the visual model. They can be mistaken. A badge the AI read counts as a clue, not proof; only a VIN verifies.", "fine"));
     } else if (pair) {
       fields(page, pair.map((choice, i) => ["View " + (i + 1), fullName(choice) + "?"]));
       page.append(node("p", "The suggested names conflict. No year or price can be attached to this lock."));
@@ -2866,7 +3129,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     }
   }
   function createVehicleCard({ active, validate, changeChecks, opened = () => {
-  } }) {
+  }, fix = null }) {
     const dialog = el("vehicle"), page = el("vehicle-page"), tag = el("tag");
     const next = el("car-next"), compare = el("car-compare");
     const tabs = ["identity", "specs", "value", "evidence"];
@@ -2913,7 +3176,12 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         changeChecks(held, i, checked);
         if (live()) header();
       });
-      else if (name === "identity") identityPage(page, car, pair);
+      else if (name === "identity") identityPage(page, car, pair, fix && ((answer) => {
+        if (subject !== held || !live()) return false;
+        const ok = fix(held, answer);
+        if (ok && live()) show("identity");
+        return ok;
+      }));
       else if (name === "specs") specsPage(page, car);
       else if (name === "value") valuePage(page, car);
       else evidencePage(page, car, pair);
@@ -3388,9 +3656,15 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   function expired(lock, now3) {
     return now3 - lock.latest.at > LOCK_TTL_MS || lock.paused && now3 > lock.until;
   }
+  var atEdge = (b) => b.x <= 1.5 || b.y <= 1.5 || b.x + b.w >= W - 1.5 || b.y + b.h >= H - 1.5;
   function verifyFrame(lock, frame, now3, media) {
     if (!frame || expired(lock, now3)) return { reason: "stale" };
     if (!lock.template) return checkLive(lock, frame, now3);
+    const result = verifyCore(lock, frame, now3, media);
+    if (result.lock || result.reason !== "changed" || lock.paused || !atEdge(lock.latest.box)) return result;
+    return { lock, held: true };
+  }
+  function verifyCore(lock, frame, now3, media) {
     const { box, score } = register(frame, lock.overlay, lock.template);
     if (overlap(box, lock.latest.box) < 0.47 || (lock.paused || lock.restoring) && score < GAP_MATCH)
       return { reason: "changed" };
@@ -3538,8 +3812,29 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   }
 
   // src/app/garage.mjs
-  var KEEP_MS = 15 * 60 * 1e3;
-  var MAX = 24;
+  var KEEP_MS2 = 15 * 60 * 1e3;
+  var MAX = 150;
+  var LOG_KEY = "car-hud-log";
+  var remember = () => document.getElementById("remember-cars")?.checked !== false;
+  var DAY = new Intl.DateTimeFormat(void 0, { month: "short", day: "numeric" });
+  function smallThumb(image) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const s = 112 / Math.max(img.width, img.height), c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(img.width * s));
+        c.height = Math.max(1, Math.round(img.height * s));
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        try {
+          resolve(c.toDataURL("image/jpeg", 0.6));
+        } catch {
+          resolve(null);
+        }
+      };
+      img.onerror = () => resolve(null);
+      img.src = image;
+    });
+  }
   var VIN_LINK_MS = 3 * 60 * 1e3;
   var MAKE_ALIAS = { chevy: "chevrolet", vw: "volkswagen", mercedes: "mercedesbenz", benz: "mercedesbenz", ram: "dodge" };
   var sameMake = (a, b) => {
@@ -3621,7 +3916,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     const box = document.getElementById("ai-score");
     if (!box) return;
     const rows = Object.entries(s).filter(([, v]) => v?.total > 0).sort((a, b) => b[1].right / b[1].total - a[1].right / a[1].total);
-    box.textContent = rows.length ? "Checked by VIN: " + rows.map(([ai, v]) => ai + " " + v.right + " of " + v.total + " right").join(" · ") : "When you read a car's VIN after scanning it, each AI's answer is checked here.";
+    box.textContent = rows.length ? "Checked by VIN or your fixes: " + rows.map(([ai, v]) => ai + " " + v.right + " of " + v.total + " right").join(" · ") : "When you read a car's VIN or fix its name after scanning it, each AI's answer is checked here.";
     const reset = document.getElementById("ai-score-reset");
     if (reset) reset.hidden = !rows.length;
   }
@@ -3642,7 +3937,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     }
     showScore(s);
   }
-  var EVIDENCE = { vin: "VIN verified", visual: "Two views + your checks", tentative: "Camera guess" };
+  var EVIDENCE = { vin: "VIN verified", visual: "Two views + your checks", tentative: "Camera guess", fixed: "Fixed by you" };
   function lotSheet(cars) {
     const cell = (v) => {
       let s = String(v ?? "");
@@ -3675,7 +3970,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       c.trim,
       c.years ? yearText(c.years) : "",
       c.best_year ?? "",
-      c.source === "vin" ? EVIDENCE.vin : c.views === 2 ? "Two views" : EVIDENCE.tentative,
+      c.source === "vin" ? EVIDENCE.vin : c.fixed ? EVIDENCE.fixed : c.views === 2 ? "Two views" : EVIDENCE.tentative,
       c.vin ?? "",
       c.details?.engine,
       c.details?.power,
@@ -3685,7 +3980,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       c.value?.value_high,
       rarity(c) ?? "",
       c.ai ?? "",
-      c.guessed ?? ""
+      c.guessed ?? c.fixed?.was ?? ""
     ]);
     return [head, ...rows].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
   }
@@ -3700,9 +3995,53 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     });
     const cars = [];
     const drop = (e) => {
-      if (e?.thumb) URL.revokeObjectURL(e.thumb);
+      if (e?.thumb?.startsWith("blob:")) URL.revokeObjectURL(e.thumb);
     };
     let serial = 0, openId = null, comparing = false, picks = [];
+    try {
+      for (const s of JSON.parse(localStorage.getItem(LOG_KEY)) || []) {
+        if (!s?.car?.make) continue;
+        cars.push({
+          id: ++serial,
+          car: s.car,
+          thumb: s.thumb || null,
+          small: s.thumb || null,
+          savedAt: s.savedAt || 0,
+          at: -Infinity,
+          seen: -Infinity,
+          look: null,
+          print: null,
+          pending: false,
+          saved: true
+        });
+      }
+    } catch {
+    }
+    function persist() {
+      if (!remember()) return;
+      const log = cars.filter((e) => e.car).slice(0, MAX).map((e) => ({ car: e.car, thumb: e.small || null, savedAt: e.savedAt || 0 }));
+      if (!log.length) {
+        try {
+          localStorage.removeItem(LOG_KEY);
+        } catch {
+        }
+        return;
+      }
+      try {
+        localStorage.setItem(LOG_KEY, JSON.stringify(log));
+      } catch {
+        try {
+          localStorage.setItem(LOG_KEY, JSON.stringify(log.map((x) => ({ ...x, thumb: null }))));
+        } catch {
+        }
+      }
+    }
+    const sortBy = () => el("garage-sort")?.value || "newest", filterBy = () => el("garage-filter")?.value || "all";
+    for (const id of ["garage-sort", "garage-filter"]) el(id)?.addEventListener("change", () => {
+      openId = null;
+      render2();
+    });
+    if (cars.length) queueMicrotask(render2);
     el("garage-export").addEventListener("click", () => {
       const sheet = lotSheet(cars.map((e) => e.car));
       const a = document.createElement("a");
@@ -3721,11 +4060,25 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       render2();
     });
     function render2() {
-      const shown = cars.filter((e) => e.car || e.pending);
-      el("garage").hidden = !shown.length;
-      const tiers = shown.filter((e) => e.car).map((e) => rarity(e.car)).filter(Boolean);
+      const all = cars.filter((e) => e.car || e.pending);
+      el("garage").hidden = !all.length;
+      const logged = all.filter((e) => e.car), tiers = logged.map((e) => rarity(e.car)).filter(Boolean);
+      const sure = logged.filter((e) => e.car.source === "vin" || e.car.fixed).length;
       const best = TIERS.slice().reverse().find((t) => tiers.includes(t));
-      el("garage-stats").textContent = tiers.length ? tiers.length + " logged" + (best && best !== "Common" ? " · " + tiers.filter((t) => t === best).length + " " + best : "") : "";
+      const makes2 = new Set(logged.map((e) => e.car.make?.toLowerCase())).size;
+      el("garage-stats").textContent = logged.length ? [
+        logged.length + " logged",
+        sure ? sure + " confirmed" : "",
+        best && best !== "Common" ? tiers.filter((t) => t === best).length + " " + best : "",
+        makes2 > 1 ? makes2 + " makes" : ""
+      ].filter(Boolean).join(" · ") : "";
+      const filter = filterBy(), order = sortBy();
+      const confirmed = (e) => e.car && (e.car.source === "vin" || e.car.fixed);
+      const shown = all.filter((e) => filter === "all" || (filter === "confirmed" ? confirmed(e) : e.car && !confirmed(e)));
+      if (order === "name") shown.sort((a, b) => (a.car ? labelFor(a.car) : "~").localeCompare(b.car ? labelFor(b.car) : "~"));
+      else if (order === "rarity") shown.sort((a, b) => TIERS.indexOf(b.car ? rarity(b.car) : "") - TIERS.indexOf(a.car ? rarity(a.car) : ""));
+      el("garage-tools").hidden = logged.length < 2;
+      persist();
       el("garage-compare").hidden = tiers.length < 2;
       el("compare-hint").hidden = !comparing;
       if (tiers.length < 2) comparing = false;
@@ -3753,9 +4106,14 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           v.dataset.tier = "VIN";
           b.append(v);
         }
+        if (e.car?.fixed) {
+          const v = node2("em", "Fixed ✓", "tier");
+          v.dataset.tier = "VIN";
+          b.append(v);
+        }
         b.append(
           node2("strong", e.car ? labelFor(e.car) : "Identifying…"),
-          node2("span", e.car ? (e.car.years ? yearText(e.car.years) + (proven2 ? "" : "?") : "Year ?") + " · " + worthText(e.car) : "Reply on its way")
+          node2("span", e.car ? (e.car.years ? yearText(e.car.years) + (proven2 ? "" : "?") : "Year ?") + " · " + (e.saved && e.savedAt ? DAY.format(e.savedAt) : worthText(e.car)) : "Reply on its way")
         );
         b.addEventListener("click", () => {
           if (comparing) {
@@ -3782,8 +4140,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       if (proven) rows.push(["VIN", car.vin], ["Camera said", car.guessed || "?"]);
       for (const [k, label2] of DETAILS2) {
         const v = k === "trim" ? car.trim : car.details?.[k];
-        const sure = proven && (k === "trim" || car.official?.includes(k));
-        if (v) rows.push([label2, v + (sure ? "" : "?")]);
+        const sure2 = proven && (k === "trim" || car.official?.includes(k));
+        if (v) rows.push([label2, v + (sure2 ? "" : "?")]);
       }
       rows.push(["Views", car.views === 2 ? "Two views" : "One view"]);
       for (const [label2, value] of rows) {
@@ -3791,7 +4149,24 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         row.append(node2("dt", label2), node2("dd", value));
         list.append(row);
       }
-      panel.append(barsNode(car), list, node2("p", proven ? "Make, model, year, trim and engine come from the VIN (NHTSA). 0–60 and worth are still estimates." : "AI guesses from the camera. A VIN scan gives official data.", "fine"));
+      if (open.savedAt) {
+        const row = node2("div");
+        row.append(node2("dt", "Seen"), node2("dd", DAY.format(open.savedAt)));
+        list.append(row);
+      }
+      const remove = node2("button", "Remove from log", "garage-remove");
+      remove.type = "button";
+      remove.addEventListener("click", () => {
+        const i = cars.indexOf(open);
+        if (i >= 0) drop(cars.splice(i, 1)[0]);
+        openId = null;
+        if (!cars.some((e) => e.car)) try {
+          localStorage.removeItem(LOG_KEY);
+        } catch {
+        }
+        render2();
+      });
+      panel.append(barsNode(car), list, node2("p", proven ? "Make, model, year, trim and engine come from the VIN (NHTSA). 0–60 and worth are still estimates." : car.fixed ? "You named this car. Specs and worth are typical figures for the model." : "AI guesses from the camera. A VIN scan gives official data.", "fine"), remove);
     }
     function renderCompare(shown) {
       const view = el("garage-compare-view");
@@ -3834,7 +4209,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       // The picture is kept as a page-local blob, never copied into the page text.
       add(look, image, print = null) {
         const t = performance.now();
-        const e = { id: ++serial, look, print, thumb: null, at: t, seen: t, car: null, pending: true };
+        const e = { id: ++serial, look, print, thumb: null, at: t, seen: t, car: null, pending: true, savedAt: Date.now() };
         cars.unshift(e);
         if (cars.length > MAX) drop(cars.pop());
         render2();
@@ -3843,6 +4218,12 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           e.thumb = URL.createObjectURL(b);
           render2();
         }).catch(() => {
+        });
+        if (image && remember()) smallThumb(image).then((s) => {
+          if (s && cars.includes(e)) {
+            e.small = s;
+            persist();
+          }
         });
         return e;
       },
@@ -3853,7 +4234,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           e.car = car;
           e.at = performance.now();
         }
-        const twin = car && cars.find((o) => o !== e && o.car && performance.now() - o.at < KEEP_MS && o.car.make === car.make && (o.car.model === car.model || related(o.car, car)) && samePrint(o.print, e.print));
+        const twin = car && cars.find((o) => o !== e && o.car && performance.now() - o.at < KEEP_MS2 && o.car.make === car.make && (o.car.model === car.model || related(o.car, car)) && samePrint(o.print, e.print));
         if (twin) {
           e.car = merge(twin.car, car);
           e.views = (twin.views || 1) + 1;
@@ -3873,7 +4254,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       // v0.19: "a moment ago" also needs the car in about the same place on screen, and
       // Live mode (strict = true) skips it: there you move car to car within seconds.
       find(look, print = null, t = performance.now(), { box = null, strict = false } = {}) {
-        const live = cars.filter((e) => t - e.at < KEEP_MS && (e.pending || e.car));
+        const live = cars.filter((e) => t - e.at < KEEP_MS2 && (e.pending || e.car));
         const near = (e) => !box || !e.box || Math.abs(e.box.x + e.box.w / 2 - box.x - box.w / 2) < 0.25 * Math.max(e.box.w, box.w) && Math.abs(e.box.y + e.box.h / 2 - box.y - box.h / 2) < 0.25 * Math.max(e.box.h, box.h);
         const recent = strict ? [] : live.filter((e) => t - e.seen < RECENT_MS && near(e) && samePrint(e.print, print) && similar(e.look, look)).sort((a, b) => printParts(a.print, print).color - printParts(b.print, print).color);
         if (recent.length) return { entry: recent[0], recent: true };
@@ -3883,7 +4264,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       // v0.19 floating name tags: strict match only (colour, outline and appearance),
       // and only when exactly one scanned car fits. Returns a short label or null.
       recognize(look, print, t = performance.now()) {
-        const hits = cars.filter((e) => e.car && t - e.at < KEEP_MS && samePrint(e.print, print, true) && similar(e.look, look, true));
+        const hits = cars.filter((e) => e.car && t - e.at < KEEP_MS2 && samePrint(e.print, print, true) && similar(e.look, look, true));
         if (hits.length !== 1) return null;
         const c = hits[0].car;
         return { name: labelFor(c), tier: rarity(c) };
@@ -3923,7 +4304,25 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         openId = null;
         comparing = false;
         picks = [];
+        try {
+          localStorage.removeItem(LOG_KEY);
+        } catch {
+        }
         render2();
+      },
+      // The page is closing: free the picture memory, keep the saved log.
+      close() {
+        cars.forEach(drop);
+      },
+      // v0.31 Fix it: your correction replaces the entry's answer and scores the AIs
+      // against it, the same way a VIN does.
+      fix(entry, car) {
+        if (!entry || !cars.includes(entry) || !car) return false;
+        if (entry.car?.source === "camera" && !entry.car.fixed) scoreAis(entry.car, car);
+        entry.car = car;
+        entry.pending = false;
+        render2();
+        return true;
       },
       get size() {
         return cars.filter((e) => e.car).length;
@@ -4000,12 +4399,27 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       const box = active.lock.overlay;
       if (!force && active.painted === box) return;
       if (active.lock.paused) showGuide(box);
-      else active.slot = draw(box, active.slot);
+      else active.slot = draw(box, active.slot, active.car?.details?.body || "");
       active.painted = box;
     }
     const card = createVehicleCard({
       active: () => active,
       opened: (subject) => void fillSpecs(subject),
+      // v0.31 Fix it: your answer replaces the camera's, is scored against the AIs and kept.
+      fix: (subject, answer) => {
+        if (subject !== active) return false;
+        const car = fixedCar(subject.car, answer);
+        if (!car) return false;
+        if (!subject.memo) subject.memo = garage.add(subject.lock.origin, null, subject.print);
+        garage.fix(subject.memo, car);
+        subject.specsAsked = false;
+        stage("result");
+        display(car, "Fixed: " + labelFor(car) + ". Scanned cars keeps your answer.");
+        historyEntry(labelFor(car), "Fixed by you. The camera said " + car.fixed.was + ".");
+        void checkCatalog(subject, car);
+        void fillSpecs(subject);
+        return true;
+      },
       validate(strict) {
         const live = active;
         guard(strict);
@@ -4491,6 +4905,19 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       stage("result");
       display(car, advice);
       historyEntry(labelFor(car), note + " " + (car.years ? (car.agreed ? "Two-view range " : "Guessed range ") + yearText(car.years) + "?" : "Year unconfirmed."));
+      void checkCatalog(active, car);
+    }
+    async function checkCatalog(subject, car) {
+      if (!subject || car?.source !== "camera" || !car.years || car.catalog) return;
+      const mine = era, found = await plausibility(car);
+      if (era !== mine || subject.car !== car) return;
+      car.catalog = found.status;
+      if (subject !== active || subject.searching) return;
+      displayIdentity(car);
+      redraw();
+      card.refresh();
+      if (found.status === "unlisted")
+        status("NHTSA doesn't list a " + car.make + " " + car.model + " for " + yearText(car.years) + ". The AI may have the model or the years wrong.");
     }
     async function select(point, { automatic = null, second = null, automaticSecond = false, pick = null, fresh = false, retried = false, expect = null } = {}) {
       if (!model || !ready(video) || video.paused || document.hidden) {
@@ -4515,7 +4942,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       const serial = sequence;
       const valid = () => sequence === serial && selected === ticket && !!model && current === mode && !document.hidden;
       const at2 = now2(), myEra = era;
-      let source, memo = null;
+      let source, memo2 = null;
       startReceipt(vin2 ? "manual" : current?.origin ? "live" : current?.demo ? "demo" : "local", auto ? liveMode ? "live" : "auto" : second ? "second" : "tap", at2);
       try {
         const mediaTime = video.currentTime;
@@ -4644,8 +5071,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         if (!budget.reserve()) return reject("stale");
         showBudget(budget);
         ticket.posted = true;
-        memo = second ? second.memo || null : garage.add(obs.look, el("remember-cars").checked ? image : null, obs.print);
-        active.memo = memo;
+        memo2 = second ? second.memo || null : garage.add(obs.look, el("remember-cars").checked ? image : null, obs.print);
+        active.memo = memo2;
         historyEntry("Checking…", "One frame from this lock.");
         stage("pending");
         displayIdentity(null, "Identifying…");
@@ -4659,10 +5086,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           historyEntry("Limit", "The second AI hit Cloudflare's daily AI limit. Scans are paused.");
         }
         const found = cameraEvidence(second?.car, result);
-        const keep = (quiet) => garage.resolve(memo, found, quiet);
+        const keep = (quiet) => garage.resolve(memo2, found, quiet);
         if (!valid()) {
           keep(false);
-          if (found && memo) historyEntry(labelFor(found), "Reply arrived after the lock ended. Saved under Scanned cars.");
+          if (found && memo2) historyEntry(labelFor(found), "Reply arrived after the lock ended. Saved under Scanned cars.");
           return;
         }
         guard(true);
@@ -4681,7 +5108,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         keep(true);
       } catch (err) {
         if (era !== myEra) return;
-        if (memo && !second) garage.resolve(memo, null, true);
+        if (memo2 && !second) garage.resolve(memo2, null, true);
         if (!valid()) return;
         if (!ticket.posted) {
           reject(model?.closed ? "unavailable" : now2() - at2 > MAX_AGE_MS ? "stale" : "error");
@@ -4802,12 +5229,13 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         vinDone = null;
         if (pendingVin || selected?.usingVin || active?.car?.source === "vin") release("VIN binding cleared.");
       },
+      // Leaving the page: end the session. v0.31: the saved car log stays (Clear history wipes it).
       clear() {
         era++;
         mode = null;
         invalidate(true);
         end2();
-        garage.clear();
+        garage.close();
         eraseHistory();
         clearReceipt();
       }
