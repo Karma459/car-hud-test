@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-bMzNirdyhZS3wNH6PGPTxaK98J1ugHTGg+aAdj18W+I=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.29.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ePfed9wPDiNKEY46Qp2gLUDYxhpfw2vtUs5bn0IIZPI=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.30.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -415,7 +415,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.29.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.30.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -545,7 +545,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.29.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.30.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -806,7 +806,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.29.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.30.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -3951,6 +3951,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   };
   var now2 = () => performance.now();
   var SEARCH_MS = 4e3;
+  var BLIP_MS = 130;
+  var MISS_PASSES = 5;
   var recoverable = /* @__PURE__ */ new Set(["geometry", "unmatched", "ambiguous", "changed", "empty", "weak", "small", "edge", "flat", "stale", "pan"]);
   function createScanner() {
     const video = el("preview"), sample = makeSampler();
@@ -4075,6 +4077,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     }
     function lose(subject, reason, checkMs) {
       if (!subject || subject !== active) return;
+      if (reason === "stale" && subject.missReason) {
+        reason = subject.missReason;
+        checkMs ??= subject.missCheck;
+      }
       if (subject.searching || !recoverable.has(reason)) {
         const first = subject.searching || { reason, checkMs };
         release(lossMessage(first.reason), false, first.reason, first.checkMs ?? checkMs);
@@ -4158,10 +4164,15 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         const frame = sample(video);
         const checked = verifyFrame(active.lock, frame, t, video.currentTime);
         const restoring = active.waiting && checked.lock && !checked.lock.paused;
+        if (!checked.lock && !strict && checked.reason !== "stale") {
+          active.badSince ??= t;
+          if (t - active.badSince < BLIP_MS) return;
+        }
         if (!checked.lock || strict && (checked.lock.paused || !checkLive(checked.lock, frame, t).lock)) {
           lose(active, checked.reason || "changed");
           return;
         }
+        active.badSince = null;
         active.lock = checked.lock;
         if (restoring) {
           active.waiting = false;
@@ -4233,6 +4244,14 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           const finished = now2();
           const next = updateTrack(subject.lock, frame, boxes, at2, finished, capture, subject.lastMediaTime);
           if (next.ignored) return;
+          const missed = next.lock ? next.lock.paused : ["empty", "weak", "small"].includes(next.reason);
+          if (missed && subject.badSince == null && (subject.missed || 0) < MISS_PASSES && at2 - subject.lock.latest.at < LOCK_TTL_MS) {
+            subject.missed = (subject.missed || 0) + 1;
+            subject.missReason = trackLoss(next.reason || "empty", boxes);
+            subject.missCheck = finished - at2;
+            guard();
+            return;
+          }
           if (!next.lock) {
             lose(subject, trackLoss(next.reason, boxes), finished - at2);
             return;
@@ -4241,6 +4260,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
             lose(subject, "empty");
             return;
           }
+          subject.missed = 0;
+          subject.missReason = null;
           subject.lock = next.lock;
           garage.seen(subject.memo, subject.lock.latest.box);
           if (liveMode && !subject.searching && (subject.car || subject.remembered) && !selected) {
