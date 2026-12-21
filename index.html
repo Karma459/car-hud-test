@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nUpbev2mg3NT5u8gFHnNxpOdPTvQa7HKTrV2lWj6W58=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.33.1-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-cY4sQYWhTxRhaPX/zM9IrKBiMQja8rp1KSf3o9MLF+Y=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.34.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -436,7 +436,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.33.1-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.34.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -572,7 +572,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.33.1-lab.1 · Private lab</footer>
+  <footer>HUD v0.34.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -833,7 +833,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.33.1-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.34.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -2063,7 +2063,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       return;
     }
     const start = performance.now(), ms = 420;
-    const step = (t) => {
+    const step2 = (t) => {
       if (job !== decrypting) return;
       const done = Math.min(1, (t - start) / ms), keep = Math.floor(label2.length * done);
       if (done >= 1) {
@@ -2071,9 +2071,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         return;
       }
       target.textContent = label2.slice(0, keep) + [...label2.slice(keep)].map((c) => c === " " ? " " : GLYPHS[Math.random() * GLYPHS.length | 0]).join("");
-      requestAnimationFrame(step);
+      requestAnimationFrame(step2);
     };
-    requestAnimationFrame(step);
+    requestAnimationFrame(step2);
   }
   var el = (id) => document.getElementById(id);
   var text = (id, value) => {
@@ -2139,8 +2139,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   var FEET = /^en-US\b/.test(globalThis.navigator?.language || "en-US");
   function rangeText(m) {
     if (m == null) return "";
-    const n2 = FEET ? m * 3.281 : m, step = n2 < 30 ? 1 : 5;
-    return "≈ " + Math.round(n2 / step) * step + (FEET ? " ft" : " m");
+    const n2 = FEET ? m * 3.281 : m, step2 = n2 < 30 ? 1 : 5;
+    return "≈ " + Math.round(n2 / step2) * step2 + (FEET ? " ft" : " m");
   }
   function draw(box, previous, body = "") {
     el("checking-guide").hidden = true;
@@ -3245,10 +3245,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     compare.addEventListener("click", () => show(section, !comparing));
     next.addEventListener("click", () => {
       if (!live() || !action || !validate(false)) return clear();
-      const step = action[1];
+      const step2 = action[1];
       clear();
-      if (step === "second") el("second").click();
-      else openPanel(step);
+      if (step2 === "second") el("second").click();
+      else openPanel(step2);
     });
     tabs.forEach((name, i) => {
       const tab = el("tab-" + name);
@@ -3281,11 +3281,11 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         if (v < lo) lo = v;
         if (v > hi) hi = v;
       }
-      const step = Math.max(14, 0.22 * (hi - lo));
+      const step2 = Math.max(14, 0.22 * (hi - lo));
       let flips = 0, last = 0, run = 0, shortRuns = 0;
       for (let x = 2; x < w; x++) {
         const d = gray[x] - gray[x - 2];
-        const sign = d > step ? 1 : d < -step ? -1 : 0;
+        const sign = d > step2 ? 1 : d < -step2 ? -1 : 0;
         run++;
         if (sign && sign !== last) {
           flips++;
@@ -3574,8 +3574,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     if (still > 0.996) return { box: prev, score: still };
     let best = { box: prev, score: still, rank: still };
     const origin = center(prev);
-    const step = Math.max(2, Math.min(5, Math.min(prev.w, prev.h) * 0.042));
-    for (const [stride, zoom] of [[step * 2.4, 0.08], [step, 0.055], [step * 0.43, 0.024], [0.45, 0.012]]) {
+    const step2 = Math.max(2, Math.min(5, Math.min(prev.w, prev.h) * 0.042));
+    for (const [stride, zoom] of [[step2 * 2.4, 0.08], [step2, 0.055], [step2 * 0.43, 0.024], [0.45, 0.012]]) {
       const ref = best.box, pt = center(ref);
       for (const scale of [1, 1 - zoom, 1 + zoom]) {
         const w = ref.w * scale, h = ref.h * scale;
@@ -3585,7 +3585,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           const box = { x: cx - w / 2, y: cy - h / 2, w, h };
           if (box.x + 0.07 * w < 0 || box.y + 0.09 * h < 0 || box.x + 0.93 * w > W || box.y + 0.91 * h > H) continue;
           const score = correlation(frame, box, template, buffer);
-          const penalty = 48e-4 * ((cx - origin.x) ** 2 + (cy - origin.y) ** 2) / (step * step) + 0.055 * Math.abs(w / prev.w - 1);
+          const penalty = 48e-4 * ((cx - origin.x) ** 2 + (cy - origin.y) ** 2) / (step2 * step2) + 0.055 * Math.abs(w / prev.w - 1);
           if (score - penalty > best.rank) best = { box, score, rank: score - penalty };
         }
       }
@@ -4000,6 +4000,73 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   }
   var bigEnough = (box) => Math.min(box.w, box.h) >= MIN_SIDE;
 
+  // src/app/roster.mjs
+  var KEEP_MS2 = 1500;
+  var MATCH = 0.2;
+  var SAME = 0.5;
+  var SMOOTH = 0.6;
+  function createRoster() {
+    return { tracks: [], next: 1 };
+  }
+  var shift2 = (b, dx, dy) => ({ ...b, x: b.x + dx, y: b.y + dy });
+  function follow(t, b, at2) {
+    const dt = Math.max(1, at2 - t.at), a = center(t.box), c = center(b);
+    t.vx = SMOOTH * (c.x - a.x) / dt + (1 - SMOOTH) * t.vx;
+    t.vy = SMOOTH * (c.y - a.y) / dt + (1 - SMOOTH) * t.vy;
+    t.box = b;
+    t.at = at2;
+  }
+  function step(roster, boxes, at2) {
+    const live = roster.tracks.filter((t) => at2 - t.at <= KEEP_MS2 && at2 >= t.at);
+    const guesses = live.map((t) => shift2(t.box, t.vx * (at2 - t.at), t.vy * (at2 - t.at)));
+    const ids = boxes.map(() => null), pairs = [];
+    boxes.forEach((b, i) => {
+      if (b.kind === "person") return;
+      guesses.forEach((g, k) => {
+        const v = overlap(b, g);
+        if (v > MATCH) pairs.push({ i, k, v });
+      });
+    });
+    pairs.sort((a, b) => b.v - a.v);
+    const taken = /* @__PURE__ */ new Set();
+    for (const { i, k } of pairs) {
+      if (ids[i] != null || taken.has(k)) continue;
+      ids[i] = live[k].id;
+      taken.add(k);
+      follow(live[k], boxes[i], at2);
+    }
+    boxes.forEach((b, i) => {
+      if (ids[i] != null || b.kind === "person") return;
+      const twin = boxes.findIndex((o, j) => j !== i && ids[j] != null && overlap(o, b) > SAME);
+      if (twin >= 0) {
+        ids[i] = ids[twin];
+        return;
+      }
+      const t = { id: roster.next++, box: b, vx: 0, vy: 0, at: at2 };
+      live.push(t);
+      ids[i] = t.id;
+    });
+    roster.tracks = live;
+    return ids;
+  }
+  function idOf(boxes, ids, box) {
+    let best = null, bv = 0.5;
+    boxes.forEach((b, i) => {
+      const v = overlap(b, box);
+      if (ids[i] != null && v > bv) {
+        bv = v;
+        best = ids[i];
+      }
+    });
+    return best;
+  }
+  function noteRivals(rivals, ids, own) {
+    const next = new Set(rivals);
+    for (const id of ids) if (id != null && id !== own) next.add(id);
+    return next;
+  }
+  var isRival = (rivals, id, own) => id != null && id !== own && !!rivals?.has(id);
+
   // src/app/network.mjs
   function endpoint(input, code) {
     const url = new URL(input.trim());
@@ -4077,7 +4144,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   }
 
   // src/app/garage.mjs
-  var KEEP_MS2 = 15 * 60 * 1e3;
+  var KEEP_MS3 = 15 * 60 * 1e3;
   var MAX = 150;
   var LOG_KEY = "car-hud-log";
   var remember = () => document.getElementById("remember-cars")?.checked !== false;
@@ -4499,7 +4566,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           e.car = car;
           e.at = performance.now();
         }
-        const twin = car && cars.find((o) => o !== e && o.car && performance.now() - o.at < KEEP_MS2 && o.car.make === car.make && (o.car.model === car.model || related(o.car, car)) && samePrint(o.print, e.print));
+        const twin = car && cars.find((o) => o !== e && o.car && performance.now() - o.at < KEEP_MS3 && o.car.make === car.make && (o.car.model === car.model || related(o.car, car)) && samePrint(o.print, e.print));
         if (twin) {
           e.car = merge(twin.car, car);
           e.views = (twin.views || 1) + 1;
@@ -4519,7 +4586,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       // v0.19: "a moment ago" also needs the car in about the same place on screen, and
       // Live mode (strict = true) skips it: there you move car to car within seconds.
       find(look, print = null, t = performance.now(), { box = null, strict = false } = {}) {
-        const live = cars.filter((e) => t - e.at < KEEP_MS2 && (e.pending || e.car));
+        const live = cars.filter((e) => t - e.at < KEEP_MS3 && (e.pending || e.car));
         const near = (e) => !box || !e.box || Math.abs(e.box.x + e.box.w / 2 - box.x - box.w / 2) < 0.25 * Math.max(e.box.w, box.w) && Math.abs(e.box.y + e.box.h / 2 - box.y - box.h / 2) < 0.25 * Math.max(e.box.h, box.h);
         const recent = strict ? [] : live.filter((e) => t - e.seen < RECENT_MS && near(e) && samePrint(e.print, print) && similar(e.look, look)).sort((a, b) => printParts(a.print, print).color - printParts(b.print, print).color);
         if (recent.length) return { entry: recent[0], recent: true };
@@ -4529,7 +4596,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       // v0.19 floating name tags: strict match only (colour, outline and appearance),
       // and only when exactly one scanned car fits. Returns a short label or null.
       recognize(look, print, t = performance.now()) {
-        const hits = cars.filter((e) => e.car && t - e.at < KEEP_MS2 && samePrint(e.print, print, true) && similar(e.look, look, true));
+        const hits = cars.filter((e) => e.car && t - e.at < KEEP_MS3 && samePrint(e.print, print, true) && similar(e.look, look, true));
         if (hits.length !== 1) return null;
         const c = hits[0].car;
         return { name: labelFor(c), tier: rarity(c) };
@@ -4724,6 +4791,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       const vectors = await prints.embed(source, [box, ...rest]);
       return vectors ? samePrintCar(subject.prints, vectors[0], vectors.slice(1)) : null;
     }
+    const roster = createRoster();
     const garage = createGarage({ onResolved(e) {
       if (!active || active.memo !== e || active.car || active.searching || active.waiting) return;
       if (e.car) {
@@ -4797,7 +4865,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       stage("gap", "gap");
       status("Signal lost. Re-acquiring the same car…");
     }
-    function reacquire(subject, frame, boxes, at2) {
+    function reacquire(subject, frame, boxes, at2, ids = []) {
       const last = subject.searching.box, p = center(last);
       let best = null, other = false, matches = 0;
       for (const b of boxes) {
@@ -4805,6 +4873,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         const c = center(b), ratio = area(b) / area(last);
         const near = Math.abs(c.x - p.x) <= 0.35 * last.w && Math.abs(c.y - p.y) <= 0.35 * last.h;
         if (Math.abs(c.x - p.x) > 1.1 * last.w || Math.abs(c.y - p.y) > 1.1 * last.h || ratio < 0.35 || ratio > 2.8) continue;
+        if (isRival(subject.rivals, idOf(boxes, ids, b), subject.trackId)) {
+          if (near) other = true;
+          continue;
+        }
         const obs = observe(frame, inspectBox(boxes, b, false, void 0, true), at2);
         if (!obs.look) continue;
         if (!knownLook(subject.lock, obs.look) || !samePrint(subject.print, obs.print)) {
@@ -4938,20 +5010,26 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           }
         }
         const frame = sample(source);
+        const ids = step(roster, boxes, at2);
         if (subject?.searching) {
           if (subject.searching.checking) return;
-          const found = reacquire(subject, frame, boxes, at2);
+          const found = reacquire(subject, frame, boxes, at2, ids);
+          const foundId = found?.lock ? idOf(boxes, ids, found.lock.latest.box) : null;
           if (found?.lock && subject.prints && prints.state === "ready" && bigEnough(found.lock.latest.box)) {
             const searching = subject.searching;
             searching.checking = true;
             printCheck(subject, source, found.lock.latest.box, boxes).then((v) => {
               if (active !== subject || subject.searching !== searching) return;
               searching.checking = false;
-              if (!v?.different) resume(subject, found.lock);
-              else if (found.near) lose(subject, searching.reason);
+              if (!v?.different) {
+                subject.trackId = foundId ?? subject.trackId;
+                resume(subject, found.lock);
+              } else if (found.near) lose(subject, searching.reason);
             });
-          } else if (found?.lock) resume(subject, found.lock);
-          else if (found?.other || now2() - subject.searching.since > (liveMode && (subject.car || subject.remembered) ? 1500 : SEARCH_MS)) lose(subject, subject.searching.reason);
+          } else if (found?.lock) {
+            subject.trackId = foundId ?? subject.trackId;
+            resume(subject, found.lock);
+          } else if (found?.other || now2() - subject.searching.since > (liveMode && (subject.car || subject.remembered) ? 1500 : SEARCH_MS)) lose(subject, subject.searching.reason);
         } else if (subject) {
           const finished = now2();
           const next = updateTrack(subject.lock, frame, boxes, at2, finished, capture, subject.lastMediaTime);
@@ -4974,7 +5052,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
               printCheck(subject, source, obs.box, boxes).then((v) => {
                 subject.asking = false;
                 if (active !== subject || subject.searching) return;
-                if (v?.same) {
+                if (v?.same && !isRival(subject.rivals, idOf(boxes, ids, obs.box), subject.trackId)) {
                   const r = rescueTrack(subject.lock, frame, boxes, obs, at2, now2(), media);
                   if (r.lock) {
                     subject.lock = r.lock;
@@ -4996,6 +5074,13 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
             lose(subject, "empty");
             return;
           }
+          const own = idOf(boxes, ids, next.lock.latest.box);
+          if (isRival(subject.rivals, own, subject.trackId)) {
+            lose(subject, "changed", finished - at2);
+            return;
+          }
+          subject.trackId = own ?? subject.trackId;
+          subject.rivals = noteRivals(subject.rivals || /* @__PURE__ */ new Set(), ids, subject.trackId);
           subject.missed = 0;
           subject.missReason = null;
           subject.lock = next.lock;
