@@ -24,3 +24,5 @@ pre { white-space: pre-wrap; word-break: break-word; font-size: 11px; color: var
 .pick { display:inline-flex; align-items:center; border:1px solid var(--go); color:var(--go); font-weight:600; padding:10px 14px; border-radius:6px; min-height:44px; }
 .pick:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
 .pick input { position:absolute; opacity:0; width:1px; height:1px; }
+.test-frame { position:fixed; right:0; bottom:0; width:2px; height:2px; border:0; opacity:.01; pointer-events:none; }
+.version { font-size:12px; color:var(--dim); }

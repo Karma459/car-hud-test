@@ -1,7 +1,8 @@
 // Car HUD phone probe. Measures what this phone can run; stores only numbers under one localStorage key.
-const VERSION = "v0.32-probe.3";
+const VERSION = "v0.32-probe.4";
 const KEY = "car-hud-probe";
-const TEST_TIMEOUT_MS = 6 * 60 * 1000;
+const TEST_TIMEOUT_MS = 4 * 60 * 1000; // no word from a test for this long = stuck
+const START_MS = 30 * 1000; // a test frame that never says hello
 
 // [id, label, device, input size]. Each test runs in its own throwaway frame so one model's memory can't sink the next.
 const TESTS = [
@@ -256,17 +257,24 @@ async function runTest(id) {
   save();
   const params = new URLSearchParams({ m: id.split("-")[0].replace(/\d+$/, ""), d: device, s: size || "", f16: report.env?.webgpu?.features?.includes("shader-f16") ? "1" : "0" });
   const box = document.createElement("iframe");
-  box.title = "model test"; box.hidden = true;
+  box.title = "model test";
+  box.className = "test-frame"; // tiny but visible: some phone browsers pause frames that are fully hidden
+  let last = "not started";
   const result = await new Promise((done) => {
-    const timer = setTimeout(() => done({ data: { status: "failed", error: "Timed out after 6 minutes." } }), TEST_TIMEOUT_MS);
+    let timer = null;
+    const finish = (d) => { clearTimeout(timer); removeEventListener("message", on); done(d); };
+    const watch = (ms, why) => { clearTimeout(timer); timer = setTimeout(() => finish({ data: { status: "failed", error: why(), stuckAt: last } }), ms); };
+    watch(START_MS, () => "The test frame never started.");
     const on = (e) => {
       if (e.origin !== location.origin || e.source !== box.contentWindow) return;
       const d = e.data;
-      if (d?.type === "status") status(`${label} (${device}): ${d.text}`);
+      watch(TEST_TIMEOUT_MS, () => `No progress for 4 minutes (stuck at "${last}").`);
+      if (d?.type === "status") { last = d.text; status(`${label} (${device}): ${d.text}`); }
+      else if (d?.type === "crash") finish({ data: { status: "failed", error: d.text, stuckAt: last } });
       else if (d?.type === "frame?") {
         const input = grab();
         box.contentWindow.postMessage({ type: "frame", input, image: fctx.getImageData(0, 0, 320, 400) }, location.origin);
-      } else if (d?.type === "result") { clearTimeout(timer); removeEventListener("message", on); done(d); }
+      } else if (d?.type === "result") finish(d);
     };
     addEventListener("message", on);
     box.src = "test.html?" + params;
@@ -337,7 +345,7 @@ function render() {
     if (t.status === "ok") {
       const extra = t.vehicles != null ? ` · ${t.vehicles} vehicle${t.vehicles === 1 ? "" : "s"}` : t.dims ? ` · ${t.dims}-d` : t.depthMap ? ` · ${t.depthMap}` : "";
       row(body, name, `${t.medianMs} ms (${t.perSecond}/s) · first ${t.firstRunMs} ms · load ${(t.loadMs / 1000).toFixed(1)} s${extra}${t.input === "synthetic" ? " · no camera" : ""}`, "ok");
-    } else row(body, name, `${t.status}${t.error ? ": " + t.error : t.note ? ": " + t.note : ""}`, t.status === "running" ? "" : t.status === "skipped" ? "warn" : "bad");
+    } else row(body, name, `${t.status}${t.error ? ": " + t.error : t.note ? ": " + t.note : ""}${t.stuckAt && !String(t.error).includes(t.stuckAt) ? ` (last step: ${t.stuckAt})` : ""}`, t.status === "running" ? "" : t.status === "skipped" ? "warn" : "bad");
   }
   if (report.clipAgreement != null) row(body, "Fingerprint WASM vs WebGPU", `${report.clipAgreement} (1.0 = identical)`, report.clipAgreement > 0.98 ? "ok" : "warn");
   $("report").textContent = JSON.stringify(report, null, 1);
@@ -368,4 +376,5 @@ $("copy").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText(text); status("Report copied. Paste it to Claude."); }
   catch { getSelection().selectAllChildren($("report")); status("Copy blocked. The report is selected; use Copy from the menu."); }
 });
+$("version").textContent = VERSION;
 loadPhoto().then(render);

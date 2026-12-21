@@ -20,6 +20,9 @@ const model = q.get("m"), device = q.get("d"), size = Number(q.get("s")) || 0, f
 const msg = (e) => String(e?.message || e).slice(0, 300);
 const send = (data) => parent.postMessage(data, location.origin);
 const status = (text) => send({ type: "status", text });
+addEventListener("error", (e) => send({ type: "crash", text: "Error: " + msg(e.error || e.message) }));
+addEventListener("unhandledrejection", (e) => send({ type: "crash", text: "Error: " + msg(e.reason) }));
+status("started");
 
 const frame = document.createElement("canvas");
 frame.width = 320; frame.height = 400;
@@ -105,14 +108,15 @@ async function run() {
   const t = {};
   let m = null;
   try {
-    status("loading…");
+    status(model === "coco" ? "loading" : "downloading or loading the model");
     const t0 = performance.now();
     m = model === "coco" ? await coco(device) : await hf(model);
     t.dtype = m.dtype;
     if (m.sizeApplied != null) t.sizeApplied = m.sizeApplied;
     t.loadMs = Math.round(performance.now() - t0);
-    status("first run…");
+    status("getting a picture");
     let input = await nextFrame();
+    status("first run");
     let s = performance.now();
     let out = await m.step(frame);
     t.firstRunMs = Math.round(performance.now() - s);
