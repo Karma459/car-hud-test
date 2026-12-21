@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Dj9xnNNvwCtHlecXKbeSTGhwbF7ClzM1R4yuNqeBki4=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Car HUD detector check · 0.34.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-JfjuP+OghrlieEVVPr7mkEtCfPqDr27J2Ry41LydxrQ=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Car HUD detector check · 0.35.0-lab.1</title>
 <style>body{font:16px -apple-system,system-ui,sans-serif;background:#0c1014;color:#e9fbff;padding:20px}button{font-size:18px;padding:12px 18px;border-radius:10px}pre{white-space:pre-wrap;font-size:15px}</style>
 </head><body><h1>Detector check</h1><p>Runs the real car detector once under the app's security policy. No camera.</p>
 <button id="go" type="button">Run check</button><pre id="out"></pre><script>
@@ -160,11 +160,39 @@
           const tf = self.tf;
           tf.wasm.setWasmPaths(data.wasm);
           tf.wasm.setThreadsCount(1);
-          if (!await tf.setBackend("wasm")) throw Error("WASM unavailable");
-          await tf.ready();
-          model = await self.cocoSsd.load({ base: "lite_mobilenet_v2" });
-          await infer({ width: 320, height: 400, pixels: new Uint8ClampedArray(320 * 400 * 4) });
-          self.postMessage({ kind: "ready", id });
+          const blank = { width: 320, height: 400, pixels: new Uint8ClampedArray(320 * 400 * 4) };
+          let backend2 = "";
+          if (data.gpu && typeof OffscreenCanvas === "function") {
+            try {
+              if (await tf.setBackend("webgl")) {
+                await tf.ready();
+                model = await self.cocoSsd.load({ base: "lite_mobilenet_v2" });
+                await infer(blank);
+                const start = performance.now();
+                await infer(blank);
+                const ms = performance.now() - start;
+                if (ms <= data.gpuLimit) backend2 = "webgl";
+                else {
+                  model.dispose?.();
+                  model = null;
+                }
+              }
+            } catch {
+              try {
+                model?.dispose?.();
+              } catch {
+              }
+              model = null;
+            }
+          }
+          if (!backend2) {
+            if (!await tf.setBackend("wasm")) throw Error("WASM unavailable");
+            await tf.ready();
+            model = await self.cocoSsd.load({ base: "lite_mobilenet_v2" });
+            await infer(blank);
+            backend2 = "wasm";
+          }
+          self.postMessage({ kind: "ready", id, backend: backend2 });
         } else if (kind === "frame" && model) {
           const items = await infer(data);
           self.postMessage({ kind: "boxes", id, items });
@@ -174,11 +202,52 @@
       }
     });
   }
-  async function startDetectorWorker() {
+  var GPU_KEY = "car-hud-gpu-detector";
+  var GPU_LIMIT_MS = 110;
+  function gpuAllowed(storage = globalThis.localStorage) {
+    try {
+      return !/^(off|loading)/.test(String(storage?.getItem(GPU_KEY) || ""));
+    } catch {
+      return false;
+    }
+  }
+  function gpuMark(value, storage = globalThis.localStorage) {
+    try {
+      storage?.setItem(GPU_KEY, value);
+    } catch {
+    }
+  }
+  function gpuStart(storage = globalThis.localStorage) {
+    let prior = "";
+    try {
+      prior = String(storage?.getItem(GPU_KEY) || "");
+    } catch {
+      return false;
+    }
+    if (prior === "loading") {
+      gpuMark("suspect", storage);
+      return false;
+    }
+    if (prior === "loading2") {
+      gpuMark("off:crash", storage);
+      return false;
+    }
+    if (!gpuAllowed(storage)) return false;
+    gpuMark(prior === "suspect" ? "loading2" : "loading", storage);
+    return true;
+  }
+  function gpuSettled(backend2, storage = globalThis.localStorage) {
+    if (backend2 === "webgl") gpuMark("ok", storage);
+    else gpuMark("slow", storage);
+  }
+  function gpuLost(storage = globalThis.localStorage) {
+    gpuMark("off:lost", storage);
+  }
+  async function startDetectorWorker({ gpu = gpuStart(), gpuLimit = GPU_LIMIT_MS } = {}) {
     const controller = new AbortController();
     const signal = controller.signal;
     let worker, blob, open = true, pending = null, key = 0, timer;
-    function close(error = Error("Local detector stopped")) {
+    let close = function(error = Error("Local detector stopped")) {
       if (!open) return;
       open = false;
       controller.abort();
@@ -187,7 +256,7 @@
       if (blob) URL.revokeObjectURL(blob);
       if (pending) pending.reject(error);
       pending = null;
-    }
+    };
     function ask(data, transfer, limit) {
       if (!open || pending) return Promise.reject(Error("Detector unavailable"));
       return new Promise((resolve, reject) => {
@@ -232,17 +301,35 @@
           }
           return;
         }
-        if (data.id !== pending.id || (pending.kind === "initialize" ? data.kind !== "ready" : data.kind !== "boxes" || !Array.isArray(data.items))) return close();
+        if (data.id !== pending.id || (pending.kind === "initialize" ? data.kind !== "ready" : data.kind !== "boxes" || !Array.isArray(data.items))) return close(Error("Detector stopped"));
         clearTimeout(timer);
         const done = pending;
         pending = null;
-        done.resolve(data.items);
+        done.resolve(done.kind === "initialize" ? data.backend === "webgl" ? "webgl" : "wasm" : data.items);
       };
-      await ask({ kind: "initialize", wasm: "https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-wasm@4.22.0/dist/" }, [], 45e3);
+      let backend2;
+      try {
+        backend2 = await ask({
+          kind: "initialize",
+          gpu,
+          gpuLimit,
+          wasm: "https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-wasm@4.22.0/dist/"
+        }, [], 45e3);
+      } catch (err) {
+        if (gpu) gpuLost();
+        throw err;
+      }
+      if (gpu) gpuSettled(backend2);
       URL.revokeObjectURL(blob);
       blob = null;
+      const failed = close;
+      close = (error) => {
+        if (open && backend2 === "webgl" && error) gpuLost();
+        failed(error);
+      };
       return {
         background: true,
+        backend: backend2,
         get closed() {
           return !open;
         },
@@ -321,7 +408,7 @@
       if (!window.tf && window.Worker && window.WebAssembly && window.crypto?.subtle) {
         try {
           const model2 = await startDetectorWorker();
-          document.documentElement.dataset.detector = backend = "worker-wasm";
+          document.documentElement.dataset.detector = backend = "worker-" + model2.backend;
           return model2;
         } catch (error) {
           if (error.message === "Detector integrity check failed") throw error;

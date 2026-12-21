@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-cY4sQYWhTxRhaPX/zM9IrKBiMQja8rp1KSf3o9MLF+Y=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.34.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-FXBJsqczPCTJz7sPB6eIFshe8KoOCDvs4d3hOtzAxCo=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.35.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -99,6 +99,13 @@ h1 svg {color:var(--xenon)}
 #live-toggle::before {content:""; position:absolute; left:11px; top:50%; width:7px; height:7px; margin-top:-3.5px; border-radius:50%; background:#6b737a}
 #live-toggle[aria-pressed="true"] {color:#fff; background:rgba(255,69,58,.28)}
 #live-toggle[aria-pressed="true"]::before {background:var(--live); box-shadow:0 0 8px var(--live); animation:blink 1.2s steps(2) infinite}
+
+/* v0.35 zoom: the Camera app's round lens chip, across from Live. */
+#zoom {position:absolute; right:10px; bottom:10px; z-index:6; width:38px; height:38px; min-height:0; padding:0;
+  border-radius:50%; font:700 13px var(--numbers); color:var(--ink);
+  background:rgba(0,0,0,.45); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px)}
+#zoom.in {color:#ffd60a}
+#preview.zoomed {transform-origin:50% 50%}
 
 /* Every car the detector sees: quiet white corners. The locked car gets xenon. */
 #outlines {position:absolute; inset:0; pointer-events:none}
@@ -436,7 +443,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.34.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.35.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -451,6 +458,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <div id="checking-guide" hidden aria-hidden="true"></div>
       <div id="outlines" aria-hidden="true"></div>
       <button id="live-toggle" type="button" aria-pressed="false" title="Live mode: point and hold to identify">Live</button>
+      <button id="zoom" type="button" hidden aria-label="Zoom 1 times. Tap to zoom in.">1×</button>
       <div id="vin-hud" hidden aria-hidden="true"><span id="vin-hud-label"></span></div>
       <div id="choices" hidden aria-hidden="true"></div>
       <div id="hud" hidden>
@@ -572,7 +580,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.34.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.35.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -631,6 +639,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   var keyIn = (map, key2, other) => typeof key2 === "string" && Object.hasOwn(map, key2) ? map[key2] : other;
   var formats = {
     "worker-wasm": "Background WASM",
+    "worker-webgl": "Background GPU",
     "foreground-webgl": "Foreground WebGL",
     "foreground-wasm": "Foreground WASM",
     "foreground-cpu": "Foreground CPU"
@@ -833,7 +842,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.34.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.35.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -927,9 +936,18 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   var area = (b) => b.w * b.h;
   var center = (b) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
   var contains = (box, pt) => pt.x >= box.x && pt.x <= box.x + box.w && pt.y >= box.y && pt.y <= box.y + box.h;
+  var digitalZoom = 1;
+  var lensZoom = 1;
+  var zoomOf = (z) => Math.min(4, Math.max(1, Number(z) || 1));
+  function setViewZoom(z, native = false) {
+    lensZoom = zoomOf(z);
+    digitalZoom = native ? 1 : lensZoom;
+  }
+  var viewZoom = () => digitalZoom;
+  var fieldZoom = () => lensZoom;
   function viewport(width, height) {
     if (!(width > 0 && height > 0)) throw Error("No frame available");
-    const w = Math.min(width, height * W / H), h = w * H / W;
+    const w = Math.min(width, height * W / H) / digitalZoom, h = w * H / W;
     return { x: (width - w) / 2, y: (height - h) / 2, w, h };
   }
   function toPreview(point, bounds) {
@@ -1064,6 +1082,14 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     }
     if (!best || score < 0.35) return { reason: "empty" };
     return inspectBox(boxes, best, false, MINOR_SHARE, true);
+  }
+  function exitedAway(last, b, margin = 2) {
+    const p = center(last), c = center(b);
+    const right = last.x + last.w >= W - margin, left = last.x <= margin;
+    const bottom = last.y + last.h >= H - margin, top = last.y <= margin;
+    if (right !== left && (right ? c.x < p.x - 0.25 * last.w : c.x > p.x + 0.25 * last.w)) return true;
+    if (bottom !== top && (bottom ? c.y < p.y - 0.25 * last.h : c.y > p.y + 0.25 * last.h)) return true;
+    return false;
   }
 
   // src/shared/identity.mjs
@@ -1325,11 +1351,39 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           const tf = self.tf;
           tf.wasm.setWasmPaths(data.wasm);
           tf.wasm.setThreadsCount(1);
-          if (!await tf.setBackend("wasm")) throw Error("WASM unavailable");
-          await tf.ready();
-          model = await self.cocoSsd.load({ base: "lite_mobilenet_v2" });
-          await infer({ width: 320, height: 400, pixels: new Uint8ClampedArray(320 * 400 * 4) });
-          self.postMessage({ kind: "ready", id });
+          const blank2 = { width: 320, height: 400, pixels: new Uint8ClampedArray(320 * 400 * 4) };
+          let backend2 = "";
+          if (data.gpu && typeof OffscreenCanvas === "function") {
+            try {
+              if (await tf.setBackend("webgl")) {
+                await tf.ready();
+                model = await self.cocoSsd.load({ base: "lite_mobilenet_v2" });
+                await infer(blank2);
+                const start = performance.now();
+                await infer(blank2);
+                const ms = performance.now() - start;
+                if (ms <= data.gpuLimit) backend2 = "webgl";
+                else {
+                  model.dispose?.();
+                  model = null;
+                }
+              }
+            } catch {
+              try {
+                model?.dispose?.();
+              } catch {
+              }
+              model = null;
+            }
+          }
+          if (!backend2) {
+            if (!await tf.setBackend("wasm")) throw Error("WASM unavailable");
+            await tf.ready();
+            model = await self.cocoSsd.load({ base: "lite_mobilenet_v2" });
+            await infer(blank2);
+            backend2 = "wasm";
+          }
+          self.postMessage({ kind: "ready", id, backend: backend2 });
         } else if (kind === "frame" && model) {
           const items = await infer(data);
           self.postMessage({ kind: "boxes", id, items });
@@ -1339,11 +1393,52 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       }
     });
   }
-  async function startDetectorWorker() {
+  var GPU_KEY = "car-hud-gpu-detector";
+  var GPU_LIMIT_MS = 110;
+  function gpuAllowed(storage = globalThis.localStorage) {
+    try {
+      return !/^(off|loading)/.test(String(storage?.getItem(GPU_KEY) || ""));
+    } catch {
+      return false;
+    }
+  }
+  function gpuMark(value, storage = globalThis.localStorage) {
+    try {
+      storage?.setItem(GPU_KEY, value);
+    } catch {
+    }
+  }
+  function gpuStart(storage = globalThis.localStorage) {
+    let prior = "";
+    try {
+      prior = String(storage?.getItem(GPU_KEY) || "");
+    } catch {
+      return false;
+    }
+    if (prior === "loading") {
+      gpuMark("suspect", storage);
+      return false;
+    }
+    if (prior === "loading2") {
+      gpuMark("off:crash", storage);
+      return false;
+    }
+    if (!gpuAllowed(storage)) return false;
+    gpuMark(prior === "suspect" ? "loading2" : "loading", storage);
+    return true;
+  }
+  function gpuSettled(backend2, storage = globalThis.localStorage) {
+    if (backend2 === "webgl") gpuMark("ok", storage);
+    else gpuMark("slow", storage);
+  }
+  function gpuLost(storage = globalThis.localStorage) {
+    gpuMark("off:lost", storage);
+  }
+  async function startDetectorWorker({ gpu = gpuStart(), gpuLimit = GPU_LIMIT_MS } = {}) {
     const controller = new AbortController();
     const signal = controller.signal;
     let worker, blob, open = true, pending = null, key2 = 0, timer;
-    function close(error = Error("Local detector stopped")) {
+    let close = function(error = Error("Local detector stopped")) {
       if (!open) return;
       open = false;
       controller.abort();
@@ -1352,7 +1447,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       if (blob) URL.revokeObjectURL(blob);
       if (pending) pending.reject(error);
       pending = null;
-    }
+    };
     function ask(data, transfer, limit) {
       if (!open || pending) return Promise.reject(Error("Detector unavailable"));
       return new Promise((resolve, reject) => {
@@ -1397,17 +1492,35 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           }
           return;
         }
-        if (data.id !== pending.id || (pending.kind === "initialize" ? data.kind !== "ready" : data.kind !== "boxes" || !Array.isArray(data.items))) return close();
+        if (data.id !== pending.id || (pending.kind === "initialize" ? data.kind !== "ready" : data.kind !== "boxes" || !Array.isArray(data.items))) return close(Error("Detector stopped"));
         clearTimeout(timer);
         const done = pending;
         pending = null;
-        done.resolve(data.items);
+        done.resolve(done.kind === "initialize" ? data.backend === "webgl" ? "webgl" : "wasm" : data.items);
       };
-      await ask({ kind: "initialize", wasm: "https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-wasm@4.22.0/dist/" }, [], 45e3);
+      let backend2;
+      try {
+        backend2 = await ask({
+          kind: "initialize",
+          gpu,
+          gpuLimit,
+          wasm: "https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-wasm@4.22.0/dist/"
+        }, [], 45e3);
+      } catch (err) {
+        if (gpu) gpuLost();
+        throw err;
+      }
+      if (gpu) gpuSettled(backend2);
       URL.revokeObjectURL(blob);
       blob = null;
+      const failed = close;
+      close = (error) => {
+        if (open && backend2 === "webgl" && error) gpuLost();
+        failed(error);
+      };
       return {
         background: true,
+        backend: backend2,
         get closed() {
           return !open;
         },
@@ -1486,7 +1599,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       if (!window.tf && window.Worker && window.WebAssembly && window.crypto?.subtle) {
         try {
           const model2 = await startDetectorWorker();
-          document.documentElement.dataset.detector = backend = "worker-wasm";
+          document.documentElement.dataset.detector = backend = "worker-" + model2.backend;
           return model2;
         } catch (error) {
           if (error.message === "Detector integrity check failed") throw error;
@@ -2128,9 +2241,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     target.replaceChildren(label2.slice(0, -1), mark);
   }
   var HALF_FOV = Math.tan(31.5 * Math.PI / 180);
-  function rangeMetres(box, videoW, videoH, body = "") {
+  function rangeMetres(box, videoW, videoH, body = "", zoom = 1) {
     if (!(videoW > 0 && videoH > 0) || box.y <= 1.5 || box.y + box.h >= H - 1.5 || box.h < 8) return null;
-    const focal = Math.max(videoW, videoH) / 2 / HALF_FOV;
+    const focal = zoom * Math.max(videoW, videoH) / 2 / HALF_FOV;
     const shownH = Math.min(videoH, videoW * H / W);
     const tall = /suv|truck|pickup|van|utility|crossover/i.test(body) ? 1.8 : /sedan|coupe|hatch|wagon|convertible/i.test(body) ? 1.45 : 1.6;
     const metres = tall * focal / (box.h / H * shownH);
@@ -2154,7 +2267,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     frame.top = box.y * 100 / H + "%";
     frame.width = box.w * 100 / W + "%";
     frame.height = box.h * 100 / H + "%";
-    text("range", rangeText(rangeMetres(box, video.videoWidth, video.videoHeight, body)));
+    text("range", rangeText(rangeMetres(box, video.videoWidth, video.videoHeight, body, fieldZoom())));
     hud.hidden = false;
     const p = placeTag(box, video.clientWidth, video.clientHeight, tag.offsetWidth, tag.offsetHeight, previous);
     const pos = (name, x, y) => {
@@ -2269,6 +2382,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   }
 
   // src/app/camera.mjs
+  var ZOOMS = [1, 2, 3];
   function createCamera(scanner2) {
     const video = el("preview");
     let stream = null, token = 0, tick = null;
@@ -2283,6 +2397,34 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       frameCallback = video.requestVideoFrameCallback(next);
     }
     const stopTracks = (source) => source?.getTracks().forEach((t) => t.stop());
+    let zoom = 1, zoomTrack = null;
+    function showZoom(z, native) {
+      const button = el("zoom");
+      button.textContent = z + "×";
+      button.classList.toggle("in", z > 1);
+      button.setAttribute("aria-label", `Zoom ${z} times. Tap to ${z === ZOOMS.at(-1) ? "zoom out" : "zoom in"}.`);
+      video.classList.toggle("zoomed", z > 1 && !native);
+      video.style.transform = z > 1 && !native ? `scale(${z})` : "";
+    }
+    async function setZoom(z, quiet = false) {
+      const range = zoomTrack?.getCapabilities?.().zoom;
+      let native = false;
+      if (range && range.min <= 1 && range.max >= z) {
+        try {
+          await zoomTrack.applyConstraints({ advanced: [{ zoom: z }] });
+          native = true;
+        } catch {
+        }
+      }
+      setViewZoom(z, native);
+      zoom = z;
+      showZoom(z, native);
+      if (!quiet) scanner2.zoomed?.(z);
+    }
+    el("zoom").addEventListener("click", () => {
+      if (!stream) return;
+      void setZoom(ZOOMS[(ZOOMS.indexOf(zoom) + 1) % ZOOMS.length]);
+    });
     function stop2(message = "Camera off.") {
       token++;
       if (frameCallback != null) video.cancelVideoFrameCallback?.(frameCallback);
@@ -2293,6 +2435,11 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       stream = null;
       scanner2.end();
       stopTracks(old);
+      zoomTrack = null;
+      zoom = 1;
+      setViewZoom(1);
+      showZoom(1, false);
+      el("zoom").hidden = true;
       video.srcObject = null;
       el("intro").hidden = false;
       text("camera", "Start Camera");
@@ -2336,6 +2483,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         await video.play();
         if (!active()) return;
         el("intro").hidden = true;
+        zoomTrack = track || null;
+        el("zoom").hidden = false;
         text("camera", "Stop Camera");
         el("camera").disabled = false;
         stage("loading");
@@ -2662,7 +2811,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     const observation = observe(frame, followBox(old.box, boxes), capturedAt);
     if (!observation.look) return observation;
     if (residual(old.scene, observation.scene) > SCENE_LIMIT) return { reason: "changed" };
-    if (!knownLook(lock, observation.look) || !similar(old.look, observation.look))
+    if (!knownLook(lock, observation.look) && !similar(old.look, observation.look))
       return { reason: "changed", why: "look", observation };
     return { lock: adopt(lock, observation, capturedAt) };
   }
@@ -3326,7 +3475,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     strip ??= Object.assign(document.createElement("canvas"), { width: TEXT_W, height: TEXT_H });
     const ctx = strip.getContext("2d", { willReadFrequently: true });
     const vw = video.videoWidth, vh = video.videoHeight;
-    const sx = vw * 0.08, sw = vw * 0.84, sy = vh * 0.3, sh = vh * 0.4;
+    const z = viewZoom(), sw = vw * 0.84 / z, sh = vh * 0.4 / z, sx = (vw - sw) / 2, sy = (vh - sh) / 2;
     ctx.drawImage(video, sx, sy, sw, sh, 0, 0, TEXT_W, TEXT_H);
     return textness(ctx.getImageData(0, 0, TEXT_W, TEXT_H).data);
   }
@@ -3751,9 +3900,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     if (crossed && (!samePosition(capture.overlay, raw) || register(frame, capture.overlay, lock.template).score < GAP_MATCH)) return { reason: "changed" };
     if (lock.paused && (boxes.length !== 1 || !samePosition(lock.latest.box, raw, true) || !samePosition(lock.overlay, raw) || register(frame, lock.overlay, lock.template).score < GAP_MATCH))
       return { reason: "changed" };
+    const fresh = lock.template && !crossed && !lock.paused;
     return { lock: {
       ...result.lock,
-      template: lock.template,
+      template: fresh ? makeTemplate(frame, raw) : lock.template,
       overlay: lock.template ? lock.overlay : raw,
       pose: crossed ? null : poseAtCapture(capture, frame, capturedAt, media),
       poses: lock.poses,
@@ -4682,7 +4832,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   };
   var now2 = () => performance.now();
   var SEARCH_MS = 4e3;
-  var BLIP_MS = 130;
+  var BLIP_MS = 250;
   var MISS_PASSES = 5;
   var recoverable = /* @__PURE__ */ new Set(["geometry", "unmatched", "ambiguous", "changed", "empty", "weak", "small", "edge", "flat", "stale", "pan"]);
   function createScanner() {
@@ -4865,6 +5015,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       stage("gap", "gap");
       status("Signal lost. Re-acquiring the same car…");
     }
+    const under = (b) => b.x <= RETICLE.x && RETICLE.x <= b.x + b.w && b.y <= RETICLE.y && RETICLE.y <= b.y + b.h;
     function reacquire(subject, frame, boxes, at2, ids = []) {
       const last = subject.searching.box, p = center(last);
       let best = null, other = false, matches = 0;
@@ -4873,10 +5024,15 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         const c = center(b), ratio = area(b) / area(last);
         const near = Math.abs(c.x - p.x) <= 0.35 * last.w && Math.abs(c.y - p.y) <= 0.35 * last.h;
         if (Math.abs(c.x - p.x) > 1.1 * last.w || Math.abs(c.y - p.y) > 1.1 * last.h || ratio < 0.35 || ratio > 2.8) continue;
+        if (exitedAway(last, b)) {
+          if (under(b)) other = true;
+          continue;
+        }
         if (isRival(subject.rivals, idOf(boxes, ids, b), subject.trackId)) {
           if (near) other = true;
           continue;
         }
+        if (subject.trackId != null && ids.includes(subject.trackId) && idOf(boxes, ids, b) !== subject.trackId) continue;
         const obs = observe(frame, inspectBox(boxes, b, false, void 0, true), at2);
         if (!obs.look) continue;
         if (!knownLook(subject.lock, obs.look) || !samePrint(subject.print, obs.print)) {
@@ -5083,6 +5239,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           subject.rivals = noteRivals(subject.rivals || /* @__PURE__ */ new Set(), ids, subject.trackId);
           subject.missed = 0;
           subject.missReason = null;
+          subject.badSince = null;
           subject.lock = next.lock;
           garage.seen(subject.memo, subject.lock.latest.box);
           prints.start();
@@ -5623,6 +5780,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       disarm,
       settingsChanged() {
         release("Scan settings changed. Tap one car when ready.", true);
+      },
+      // A tag's boxes and stored looks are at the old zoom, so a zoom change starts fresh.
+      zoomed(z) {
+        release(`Zoom ${z}×. Tap one car to lock it.`, true);
       },
       setVinReader(fn) {
         vinReader = fn;
