@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-bNAigKV5RMyHKWn4ozLZb70lHQJLVIrkwmeei37Hxsg=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.33.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nUpbev2mg3NT5u8gFHnNxpOdPTvQa7HKTrV2lWj6W58=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.33.1-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -436,7 +436,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.33.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.33.1-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -521,6 +521,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     <p>Pointing back at a car scanned on this page reuses its answer instead of spending a scan. Second view always asks again.</p>
     <label class="option"><input id="auto-second" type="checkbox" autocomplete="off"> Automatic second view</label>
     <p>After an unsure answer, one extra scan is taken when you move to a new angle of the same car, while more than 4 scans remain.</p>
+    <label class="option"><input id="prints" type="checkbox" autocomplete="off"> Car fingerprints (test)</label>
+    <p>Keeps the lock on the right car when it looks away and back. Downloads about 52 MB once, so use Wi‑Fi. Off by default: on an iPhone 11 it can run out of memory, and if the page ever reloads while it loads, it turns itself off. <span id="prints-state"></span></p>
     <label class="option">Second opinion <select id="second-ai" autocomplete="off">
       <option value="off">Off</option>
       <option value="scout">Llama 4 Scout</option>
@@ -570,7 +572,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.33.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.33.1-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -831,7 +833,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.33.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.33.1-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -3839,7 +3841,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       }
     };
   }
-  function createFingerprints({ storage = globalThis.localStorage, gpu = globalThis.navigator?.gpu, needF16 = true, timeoutMs: TIMEOUT_MS = 2500, model: modelFile = [PRINT_MODEL, PRINT_FILES.get(PRINT_MODEL)] } = {}) {
+  function createFingerprints({ storage = globalThis.localStorage, gpu = globalThis.navigator?.gpu, needF16 = true, timeoutMs: TIMEOUT_MS = 2500, enabled = () => true, onState = () => {
+  }, model: modelFile = [PRINT_MODEL, PRINT_FILES.get(PRINT_MODEL)] } = {}) {
     const files = new Map([...PRINT_FILES, modelFile]);
     let state = "idle", worker = null, urls = [], key2 = 0, slow = 0, controller = null, reason = "";
     const waiting = /* @__PURE__ */ new Map();
@@ -3858,7 +3861,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     };
     if (read2().startsWith("loading")) write("off:crash");
     function stop2(next = "off") {
-      state = next;
+      set(next);
       controller?.abort();
       worker?.terminate();
       worker = null;
@@ -3867,23 +3870,28 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       for (const [, w] of waiting) w(null);
       waiting.clear();
     }
+    const set = (next, why = "") => {
+      state = next;
+      reason = why || reason;
+      onState(state, reason);
+    };
     async function start() {
-      if (state !== "idle") return;
+      if (state !== "idle" || !enabled()) return;
       if (!gpu || read2().startsWith("off")) {
-        state = "off";
+        set("off", read2() === "off:crash" ? "the page reloaded while it loaded" : !gpu ? "no WebGPU" : read2().slice(4));
         return;
       }
-      state = "checking";
+      set("checking");
       let adapter = null;
       try {
         adapter = await gpu.requestAdapter();
       } catch {
       }
       if (!adapter || needF16 && !adapter.features?.has?.("shader-f16")) {
-        state = "off";
+        set("off", "this graphics chip can't run it");
         return;
       }
-      state = "loading";
+      set("loading");
       write("loading:" + Date.now());
       controller = new AbortController();
       try {
@@ -3916,7 +3924,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           write("off:error");
           stop2();
         };
-        state = "ready";
+        set("ready", "");
         write("ok");
       } catch (e) {
         reason = String(e?.message || e).slice(0, 160);
@@ -3960,7 +3968,11 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       slow = 0;
       return result;
     }
-    return { start, embed, get state() {
+    function allow() {
+      if (read2().startsWith("off")) write("");
+      if (state === "off") set("idle", "");
+    }
+    return { start, embed, allow, get state() {
       return state;
     }, get reason() {
       return reason;
@@ -4689,7 +4701,23 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         status(evidenceState(active.car) === "visual" ? "Visual match supported by your checks. VIN unverified." : "Visual suggestion only.");
       }
     });
-    const prints = createFingerprints();
+    const printWords = { idle: "", checking: "Checking the graphics chip…", loading: "Downloading (about 52 MB)…", ready: "On.", off: "Off" };
+    const prints = createFingerprints({
+      enabled: () => el("prints")?.checked === true,
+      onState: (s, why) => text("prints-state", printWords[s] + (s === "off" && why ? `: ${why}.` : ""))
+    });
+    el("prints")?.addEventListener("change", (e) => {
+      try {
+        localStorage.setItem("car-hud-prints-on", e.target.checked ? "on" : "off");
+      } catch {
+      }
+      if (e.target.checked) prints.allow();
+      else prints.close();
+    });
+    try {
+      if (el("prints")) el("prints").checked = localStorage.getItem("car-hud-prints-on") === "on";
+    } catch {
+    }
     async function printCheck(subject, source, box, boxes) {
       if (prints.state !== "ready" || !subject.prints || !bigEnough(box)) return null;
       const rest = boxes.filter((b) => b.kind === "vehicle" && overlap(b, box) < 0.05);
