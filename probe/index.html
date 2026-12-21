@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net blob: 'wasm-unsafe-eval' 'unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co https://storage.googleapis.com blob: data:; img-src 'self' blob: data:; media-src 'self' blob: mediastream:; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Car HUD · phone probe</title>
+<link rel="stylesheet" href="probe.css">
+</head>
+<body>
+<header>
+  <h1>Phone probe</h1>
+  <p>Measures what this phone can run for the next Car HUD. Nothing from the camera leaves the phone; the report is only numbers.</p>
+</header>
+
+<section id="steps">
+  <button id="run-all" type="button">Run everything</button>
+  <p class="hint">Point the camera at a parked car while it runs. It takes a few minutes and downloads about 150 MB of models the first time, so Wi‑Fi helps. If the page reloads mid-test, that test ran out of memory; the results so far are kept.</p>
+  <div class="row">
+    <button id="camera" type="button">Camera</button>
+    <button id="motion" type="button">Motion sensors</button>
+    <button id="stop" type="button">Stop camera</button>
+  </div>
+  <div id="model-buttons" class="row"></div>
+</section>
+
+<video id="video" playsinline muted autoplay></video>
+<p id="status" role="status" aria-live="polite">Ready.</p>
+
+<section>
+  <h2>Results</h2>
+  <table id="summary"><tbody></tbody></table>
+  <div class="row">
+    <button id="copy" type="button">Copy report</button>
+    <button id="clear" type="button">Clear results</button>
+  </div>
+  <pre id="report"></pre>
+</section>
+
+<script type="module" src="probe.js"></script>
+</body>
+</html>
