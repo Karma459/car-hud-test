@@ -1,23 +1,9 @@
 // Car HUD phone probe. Measures what this phone can run; stores only numbers under one localStorage key.
-const VERSION = "v0.32-probe.2";
-const TRANSFORMERS = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js";
-const TF_WASM = "https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-wasm@4.22.0/dist/";
-const TF_SCRIPTS = [
-  "https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js",
-  TF_WASM + "tf-backend-wasm.min.js",
-  "https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js",
-];
+const VERSION = "v0.32-probe.3";
 const KEY = "car-hud-probe";
-const RUNS = 6;
-const VEHICLES = new Set(["car", "truck", "bus"]);
+const TEST_TIMEOUT_MS = 6 * 60 * 1000;
 
-// Candidate on-device models (Transformers.js / ONNX Runtime Web).
-const HF = {
-  dfine: { label: "D-FINE nano detector", kind: "detect", repo: "onnx-community/dfine_n_coco-ONNX", dtype: { webgpu: "fp16", wasm: "q8" }, noF16: "fp32" },
-  clip: { label: "MobileCLIP S0 fingerprint", kind: "clip", repo: "Xenova/mobileclip_s0", dtype: { webgpu: "fp16", wasm: "q8" }, noF16: "fp32" },
-  depth: { label: "Depth Anything V2 small", kind: "depth", repo: "onnx-community/depth-anything-v2-small", dtype: { webgpu: "q4f16", wasm: "q8" }, noF16: "q8" },
-};
-// [id, label, device, input size]. Each test runs in a fresh page load so memory from one model can't sink the next.
+// [id, label, device, input size]. Each test runs in its own throwaway frame so one model's memory can't sink the next.
 const TESTS = [
   ["coco-wasm", "COCO-SSD lite (today)", "wasm"],
   ["coco-webgl", "COCO-SSD lite (today)", "webgl"],
@@ -259,72 +245,6 @@ function grab() {
   return synthetic();
 }
 
-// ---------- model loaders ----------
-function loadScript(src) {
-  return new Promise((ok, fail) => {
-    const s = document.createElement("script");
-    s.src = src; s.crossOrigin = "anonymous"; s.onload = ok; s.onerror = () => fail(Error("Could not load " + src));
-    document.head.append(s);
-  });
-}
-let tfReady = null;
-async function coco(backend) {
-  tfReady ??= (async () => { for (const s of TF_SCRIPTS) await loadScript(s); self.tf.wasm.setWasmPaths(TF_WASM); self.tf.wasm.setThreadsCount?.(1); })();
-  await tfReady;
-  const tf = self.tf;
-  if (!await tf.setBackend(backend)) throw Error(backend + " backend unavailable");
-  await tf.ready();
-  const model = await self.cocoSsd.load({ base: "lite_mobilenet_v2" });
-  return {
-    dtype: "tfjs " + backend,
-    step: (c) => model.detect(c, 20, 0.3),
-    describe: (out) => ({ found: out.slice(0, 6).map((d) => `${d.class} ${d.score.toFixed(2)}`), vehicles: out.filter((d) => VEHICLES.has(d.class)).length }),
-    dispose: () => model.dispose(),
-  };
-}
-let T = null;
-async function transformers() {
-  if (!T) { T = await import(TRANSFORMERS); T.env.allowLocalModels = false; }
-  return T;
-}
-function pickDtype(def, device) {
-  if (device !== "webgpu") return def.dtype.wasm;
-  return report.env?.webgpu?.features?.includes("shader-f16") ? def.dtype.webgpu : def.noF16;
-}
-async function hf(key, device, size) {
-  const def = HF[key];
-  const { pipeline, RawImage, AutoProcessor, CLIPVisionModelWithProjection } = await transformers();
-  const dtype = pickDtype(def, device);
-  if (def.kind === "clip") {
-    const processor = await AutoProcessor.from_pretrained(def.repo);
-    const model = await CLIPVisionModelWithProjection.from_pretrained(def.repo, { device, dtype });
-    const embed = async (c) => { const { image_embeds } = await model(await processor(RawImage.fromCanvas(c))); return image_embeds.normalize().tolist()[0]; };
-    return {
-      dtype, step: embed,
-      after: async () => { synthetic(); embeds[device] = await embed(frame); },
-      describe: (v) => ({ dims: v.length }),
-      dispose: () => model.dispose(),
-    };
-  }
-  const task = def.kind === "detect" ? "object-detection" : "depth-estimation";
-  const pipe = await pipeline(task, def.repo, { device, dtype });
-  let sizeApplied = null;
-  if (size) {
-    const ip = pipe.processor?.image_processor ?? pipe.processor;
-    if (ip && "size" in ip) { ip.size = { height: size, width: size }; sizeApplied = size; }
-    else sizeApplied = "not applied";
-  }
-  return {
-    dtype, sizeApplied,
-    step: (c) => (def.kind === "detect" ? pipe(RawImage.fromCanvas(c), { threshold: 0.3 }) : pipe(RawImage.fromCanvas(c))),
-    describe: (out) => def.kind === "detect"
-      ? { found: out.slice(0, 6).map((d) => `${d.label} ${d.score.toFixed(2)}`), vehicles: out.filter((d) => VEHICLES.has(d.label)).length }
-      : { depthMap: out?.depth ? `${out.depth.width}x${out.depth.height}` : null },
-    dispose: () => pipe.dispose(),
-  };
-}
-function cosine(a, b) { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return +s.toFixed(4); }
-
 // ---------- test runner ----------
 async function runTest(id) {
   const [, label, device, size] = TESTS.find((t) => t[0] === id);
@@ -332,60 +252,46 @@ async function runTest(id) {
     report.tests[id] = { name: label, device, status: "skipped", note: "No WebGPU on this phone." };
     return save();
   }
-  const t = (report.tests[id] = { name: label, device, status: "running", at: new Date().toISOString() });
+  report.tests[id] = { name: label, device, status: "running", at: new Date().toISOString() };
   save();
-  let m = null;
-  try {
-    status(`${label} (${device}): loading…`);
-    const t0 = performance.now();
-    m = id.startsWith("coco") ? await coco(device) : await hf(id.split("-")[0].replace(/\d+$/, ""), device, size);
-    t.dtype = m.dtype;
-    if (m.sizeApplied != null) t.sizeApplied = m.sizeApplied;
-    t.loadMs = Math.round(performance.now() - t0);
-    status(`${label} (${device}): first run…`);
-    let input = grab();
-    let s = performance.now();
-    let out = await m.step(frame);
-    t.firstRunMs = Math.round(performance.now() - s);
-    const times = [];
-    for (let i = 0; i < RUNS; i++) {
-      status(`${label} (${device}): run ${i + 1} of ${RUNS}`);
-      input = grab();
-      s = performance.now();
-      out = await m.step(frame);
-      times.push(performance.now() - s);
-    }
-    times.sort((a, b) => a - b);
-    t.medianMs = Math.round(times[times.length >> 1]);
-    t.bestMs = Math.round(times[0]);
-    t.worstMs = Math.round(times[times.length - 1]);
-    t.perSecond = +(1000 / t.medianMs).toFixed(1);
-    t.input = input;
-    Object.assign(t, m.describe(out));
-    if (m.after) {
-      await m.after();
-      if (embeds.wasm && embeds.webgpu) report.clipAgreement = cosine(embeds.wasm, embeds.webgpu);
-    }
-    t.status = "ok";
-  } catch (e) {
-    t.status = "failed";
-    t.error = msg(e);
-  } finally {
-    try { await m?.dispose(); } catch {}
+  const params = new URLSearchParams({ m: id.split("-")[0].replace(/\d+$/, ""), d: device, s: size || "", f16: report.env?.webgpu?.features?.includes("shader-f16") ? "1" : "0" });
+  const box = document.createElement("iframe");
+  box.title = "model test"; box.hidden = true;
+  const result = await new Promise((done) => {
+    const timer = setTimeout(() => done({ data: { status: "failed", error: "Timed out after 6 minutes." } }), TEST_TIMEOUT_MS);
+    const on = (e) => {
+      if (e.origin !== location.origin || e.source !== box.contentWindow) return;
+      const d = e.data;
+      if (d?.type === "status") status(`${label} (${device}): ${d.text}`);
+      else if (d?.type === "frame?") {
+        const input = grab();
+        box.contentWindow.postMessage({ type: "frame", input, image: fctx.getImageData(0, 0, 320, 400) }, location.origin);
+      } else if (d?.type === "result") { clearTimeout(timer); removeEventListener("message", on); done(d); }
+    };
+    addEventListener("message", on);
+    box.src = "test.html?" + params;
+    document.body.append(box);
+  });
+  box.remove();
+  report.tests[id] = { name: label, device, at: report.tests[id].at, ...result.data };
+  if (result.extra?.embedding) {
+    embeds[device] = result.extra.embedding;
+    if (embeds.wasm && embeds.webgpu) report.clipAgreement = cosine(embeds.wasm, embeds.webgpu);
   }
   save();
+  await new Promise((r) => setTimeout(r, 400)); // let the removed frame's memory go before the next one
 }
+function cosine(a, b) { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return +s.toFixed(4); }
 async function guard(work) {
   if (busy) return;
   busy = true;
   document.querySelectorAll("button:not(#copy)").forEach((b) => (b.disabled = true));
-  try { if ((await work()) !== "reload") status("Done. Tap Copy report and paste it to Claude."); }
+  try { await work(); status("Done. Tap Copy report and paste it to Claude."); }
   catch (e) { status("Stopped: " + msg(e)); }
   finally { busy = false; document.querySelectorAll("button").forEach((b) => (b.disabled = false)); }
 }
-// One test per page load: run the next unfinished test, then reload so the next one starts with clean memory.
+// One tap: set up once, then run every unfinished test in order.
 async function runAll() {
-  report.continue = false;
   if (!report.env) {
     // Ask for motion and camera while the tap still counts as a user gesture.
     const asks = [motion().catch((e) => { report.motion = { error: msg(e) }; }), camera().catch((e) => { report.camera = { error: msg(e) }; })];
@@ -395,22 +301,11 @@ async function runAll() {
   } else if (!photo) {
     await startCamera().catch(() => {});
   }
-  const next = TESTS.find(([id]) => !finished(id));
-  if (!next) return;
-  await runTest(next[0]);
-  if (!TESTS.some(([id]) => !finished(id))) return;
-  report.continue = true;
-  save();
-  status("Reloading for the next test…");
-  setTimeout(() => location.reload(), 700);
-  return "reload";
+  for (const [id] of TESTS) if (!finished(id)) await runTest(id);
 }
 function labelRunButton() {
   const left = TESTS.filter(([id]) => !finished(id)).length;
-  const b = $("run-all");
-  if (!report.env || left === TESTS.length) b.textContent = "Run everything";
-  else if (left) b.textContent = `Continue: ${TESTS.length - left + 1} of ${TESTS.length}${photo ? "" : " (tap each time)"}`;
-  else b.textContent = "All tests done";
+  $("run-all").textContent = !report.env || left === TESTS.length ? "Run everything" : left ? `Finish the last ${left} tests` : "All tests done";
 }
 
 // ---------- report ----------
@@ -473,9 +368,4 @@ $("copy").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText(text); status("Report copied. Paste it to Claude."); }
   catch { getSelection().selectAllChildren($("report")); status("Copy blocked. The report is selected; use Copy from the menu."); }
 });
-loadPhoto().then(() => {
-  render();
-  // With a photo, keep going on its own; with the camera, the next test waits for a tap.
-  if (report.continue && photo) setTimeout(() => guard(runAll), 800);
-  else if (report.continue) status("Tap Continue for the next test.");
-});
+loadPhoto().then(render);

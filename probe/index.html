@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net blob: 'wasm-unsafe-eval' 'unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co https://storage.googleapis.com blob: data:; img-src 'self' blob: data:; media-src 'self' blob: mediastream:; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net blob: 'wasm-unsafe-eval' 'unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co https://storage.googleapis.com blob: data:; img-src 'self' blob: data:; media-src 'self' blob: mediastream:; style-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Car HUD · phone probe</title>
 <link rel="stylesheet" href="probe.css">
@@ -16,7 +16,7 @@
 
 <section id="steps">
   <button id="run-all" type="button">Run everything</button>
-  <p class="hint">Best: pick a car photo first (a listing shot works), so every model sees the same car and it runs on its own. Otherwise point the camera at a car and tap Continue after each test. Each test reloads the page to start with clean memory. About 150 MB of models download the first time, so Wi‑Fi helps.</p>
+  <p class="hint">Best: pick a car photo first (a listing shot works), so every model sees the same car. Otherwise point the camera at a car. One tap runs everything; each model loads fresh so one can't crash the next. About 150 MB of models download the first time, so Wi‑Fi helps.</p>
   <div class="row">
     <label class="pick">Use a car photo<input id="photo" type="file" accept="image/*"></label>
     <button id="no-photo" type="button">Use live camera</button>
