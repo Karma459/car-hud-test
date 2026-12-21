@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-O3nBBtT40E/Fx0idwFtETjmbtm/d+uxn7CAg2MutfAk=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.32.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-bNAigKV5RMyHKWn4ozLZb70lHQJLVIrkwmeei37Hxsg=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.33.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -436,7 +436,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.32.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.33.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -570,7 +570,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.32.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.33.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -831,7 +831,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.32.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.33.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -867,13 +867,13 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     element("clear-report").addEventListener("click", clearReceipt);
     element("copy-report").addEventListener("click", async () => {
       const content = receipt.lines().join("\n");
-      const rev = revision;
+      const rev2 = revision;
       if (!content) return;
       try {
         await navigator.clipboard.writeText(content);
-        if (rev === revision) element("copy-note").textContent = "Copied scan details.";
+        if (rev2 === revision) element("copy-note").textContent = "Copied scan details.";
       } catch {
-        if (rev !== revision) return;
+        if (rev2 !== revision) return;
         const box = element("manual-copy");
         box.value = content;
         box.hidden = false;
@@ -2659,16 +2659,23 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     if (now3 - capturedAt > MAX_AGE_MS || capturedAt - old.at > LOCK_TTL_MS) return { reason: "stale" };
     const observation = observe(frame, followBox(old.box, boxes), capturedAt);
     if (!observation.look) return observation;
-    if (residual(old.scene, observation.scene) > SCENE_LIMIT || !knownLook(lock, observation.look) || !similar(old.look, observation.look))
-      return { reason: "changed" };
+    if (residual(old.scene, observation.scene) > SCENE_LIMIT) return { reason: "changed" };
+    if (!knownLook(lock, observation.look) || !similar(old.look, observation.look))
+      return { reason: "changed", why: "look", observation };
+    return { lock: adopt(lock, observation, capturedAt) };
+  }
+  function learnView(lock, look) {
+    return look ? { ...lock, views: [...lock.views || [], look].slice(-VIEWS) } : lock;
+  }
+  function adopt(lock, observation, capturedAt) {
     const learn = capturedAt - (lock.viewAt ?? -Infinity) > VIEW_MS;
-    return { lock: {
+    return {
       ...lock,
       latest: observation,
       lastScene: observation.scene,
       views: learn ? [...lock.views || [], observation.look].slice(-VIEWS) : lock.views,
       viewAt: learn ? capturedAt : lock.viewAt
-    } };
+    };
   }
   function checkLive(lock, frame, now3) {
     if (!frame || now3 - lock.latest.at > LOCK_TTL_MS) return { reason: "stale" };
@@ -3550,14 +3557,14 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     return values;
   }
   function correlation(frame, box, template, buffer) {
-    let dot = 0, mag = 0;
+    let dot2 = 0, mag = 0;
     const mean = read(frame, box, buffer);
     for (let i = 0; i < SIZE; i++) {
       const x = buffer[i] - mean;
-      dot += x * template[i];
+      dot2 += x * template[i];
       mag += x * x;
     }
-    return mag >= 6 * 6 * SIZE ? dot / Math.sqrt(mag) : 0;
+    return mag >= 6 * 6 * SIZE ? dot2 / Math.sqrt(mag) : 0;
   }
   function register(frame, prev, template) {
     const buffer = new Float32Array(SIZE);
@@ -3730,6 +3737,14 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     if (result.reason === "empty" && !crossed && !lock.paused && capture.latest === lock.latest)
       result = scaleContinuation(capture, frame, boxes, capturedAt, now3) || measuredScale(capture, frame, boxes, capturedAt, now3, media) || result;
     if (!result.lock) return result;
+    return finish(lock, result, crossed, capture, frame, boxes, capturedAt, now3, media);
+  }
+  function rescueTrack(lock, frame, boxes, observation, capturedAt, now3, media) {
+    if (capturedAt <= lock.latest.at || lock.paused) return { ignored: true };
+    if (!frame || now3 < capturedAt || now3 - capturedAt > MAX_AGE_MS || now3 - lock.latest.at > LOCK_TTL_MS) return { reason: "stale" };
+    return finish(lock, { lock: adopt(lock, observation, capturedAt) }, false, lock, frame, boxes, capturedAt, now3, media);
+  }
+  function finish(lock, result, crossed, capture, frame, boxes, capturedAt, now3, media) {
     const raw = result.lock.latest.box;
     if (crossed && (!samePosition(capture.overlay, raw) || register(frame, capture.overlay, lock.template).score < GAP_MATCH)) return { reason: "changed" };
     if (lock.paused && (boxes.length !== 1 || !samePosition(lock.latest.box, raw, true) || !samePosition(lock.overlay, raw) || register(frame, lock.overlay, lock.template).score < GAP_MATCH))
@@ -3746,6 +3761,232 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       restoring: lock.paused || crossed
     } };
   }
+
+  // src/app/fingerprint-assets.mjs
+  var ort = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
+  var rev = "757d59c9c6870a76a4b0306f05f5061bca15c39f";
+  var PRINT_BUNDLE = ort + "ort.webgpu.bundle.min.mjs";
+  var PRINT_WASM = ort + "ort-wasm-simd-threaded.asyncify.wasm";
+  var PRINT_MODEL = `https://huggingface.co/Xenova/mobileclip_s0/resolve/${rev}/onnx/vision_model_fp16.onnx`;
+  var PRINT_FILES = /* @__PURE__ */ new Map([
+    [PRINT_BUNDLE, "c90275ffcd0e74e8929f527840ce9339399bfd45f11a74887e4b81a893907b70"],
+    [PRINT_WASM, "ca319e9539cd0f1e291cf56074760121eaf39650f5dbf84b6e52c07f4b2944ec"],
+    [PRINT_MODEL, "22b1d36ecc6837e8205aee05003440a25e1c1ee0c7e2945dbb9dd597211c59dc"]
+  ]);
+
+  // src/app/fingerprint.mjs
+  var SIZE2 = 256;
+  var KEY2 = "car-hud-prints";
+  var LOAD_MS = 9e4;
+  var MAX_SLOW = 3;
+  function cropSquare(box, srcW, srcH) {
+    const sx = srcW / W, sy = srcH / H, m = 0.04;
+    const x0 = Math.max(0, (box.x - box.w * m) * sx), y0 = Math.max(0, (box.y - box.h * m) * sy);
+    const x1 = Math.min(srcW, (box.x + box.w * (1 + m)) * sx), y1 = Math.min(srcH, (box.y + box.h * (1 + m)) * sy);
+    const side = Math.max(1, Math.min(x1 - x0, y1 - y0));
+    return { x: (x0 + x1 - side) / 2, y: (y0 + y1 - side) / 2, side };
+  }
+  function asScript(text2) {
+    const end2 = text2.lastIndexOf("export{");
+    if (end2 < 0) throw Error("Unexpected runtime bundle");
+    const close = text2.indexOf("}", end2);
+    const pairs = text2.slice(end2 + 7, close).split(",").map((p) => p.trim().split(/\s+as\s+/));
+    const wanted = pairs.filter(([, name]) => ["InferenceSession", "Tensor", "env"].includes(name));
+    if (wanted.length !== 3) throw Error("Unexpected runtime bundle");
+    return text2.slice(0, end2) + "const ort={" + wanted.map(([local, name]) => name + ":" + local).join(",") + "};";
+  }
+  async function verified(url, signal, files = PRINT_FILES) {
+    const hash = files.get(url);
+    if (!hash) throw Error("Unrecognized fingerprint file");
+    const response = await fetch(url, { credentials: "omit", mode: "cors", signal, referrerPolicy: "no-referrer" });
+    if (!response.ok) throw Error("Fingerprint file unavailable");
+    const bytes = await response.arrayBuffer();
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    const actual = Array.from(new Uint8Array(digest), (v) => v.toString(16).padStart(2, "0")).join("");
+    if (actual !== hash) throw Error("integrity");
+    return bytes;
+  }
+  function workerMain(ort2) {
+    const open = self.fetch.bind(self);
+    self.fetch = (resource, options) => {
+      const url = typeof resource === "string" ? resource : resource.url;
+      return url.startsWith("blob:") ? open(resource, options) : Promise.reject(Error("No network in the fingerprint worker"));
+    };
+    let session = null;
+    self.onmessage = async ({ data }) => {
+      try {
+        if (data.kind === "init") {
+          ort2.env.wasm.numThreads = 1;
+          ort2.env.wasm.proxy = false;
+          ort2.env.wasm.wasmPaths = { wasm: data.wasm };
+          session = await ort2.InferenceSession.create(new Uint8Array(data.model), { executionProviders: ["webgpu"] });
+          await session.run({ pixel_values: new ort2.Tensor("float32", new Float32Array(3 * 256 * 256), [1, 3, 256, 256]) });
+          self.postMessage({ kind: "ready" });
+        } else if (data.kind === "embed") {
+          const out = await session.run({ pixel_values: new ort2.Tensor("float32", data.pixels, [data.count, 3, 256, 256]) });
+          const all = out.image_embeds.data, vectors = [];
+          for (let i = 0; i < data.count; i++) {
+            const v = all.slice(i * 512, (i + 1) * 512);
+            let n2 = 0;
+            for (const x of v) n2 += x * x;
+            n2 = Math.sqrt(n2) || 1;
+            vectors.push(Float32Array.from(v, (x) => x / n2));
+          }
+          self.postMessage({ kind: "vectors", id: data.id, vectors });
+        }
+      } catch (e) {
+        self.postMessage({ kind: "error", id: data?.id, message: String(e?.message || e).slice(0, 200) });
+      }
+    };
+  }
+  function createFingerprints({ storage = globalThis.localStorage, gpu = globalThis.navigator?.gpu, needF16 = true, timeoutMs: TIMEOUT_MS = 2500, model: modelFile = [PRINT_MODEL, PRINT_FILES.get(PRINT_MODEL)] } = {}) {
+    const files = new Map([...PRINT_FILES, modelFile]);
+    let state = "idle", worker = null, urls = [], key2 = 0, slow = 0, controller = null, reason = "";
+    const waiting = /* @__PURE__ */ new Map();
+    const read2 = () => {
+      try {
+        return storage?.getItem(KEY2) || "";
+      } catch {
+        return "";
+      }
+    };
+    const write = (v) => {
+      try {
+        v ? storage?.setItem(KEY2, v) : storage?.removeItem(KEY2);
+      } catch {
+      }
+    };
+    if (read2().startsWith("loading")) write("off:crash");
+    function stop2(next = "off") {
+      state = next;
+      controller?.abort();
+      worker?.terminate();
+      worker = null;
+      for (const u of urls) URL.revokeObjectURL(u);
+      urls = [];
+      for (const [, w] of waiting) w(null);
+      waiting.clear();
+    }
+    async function start() {
+      if (state !== "idle") return;
+      if (!gpu || read2().startsWith("off")) {
+        state = "off";
+        return;
+      }
+      state = "checking";
+      let adapter = null;
+      try {
+        adapter = await gpu.requestAdapter();
+      } catch {
+      }
+      if (!adapter || needF16 && !adapter.features?.has?.("shader-f16")) {
+        state = "off";
+        return;
+      }
+      state = "loading";
+      write("loading:" + Date.now());
+      controller = new AbortController();
+      try {
+        const signal = controller.signal;
+        const [bundle, wasm2, model] = await Promise.all([verified(PRINT_BUNDLE, signal, files), verified(PRINT_WASM, signal, files), verified(modelFile[0], signal, files)]);
+        const code = asScript(new TextDecoder().decode(bundle));
+        const wasmUrl = URL.createObjectURL(new Blob([wasm2], { type: "application/wasm" }));
+        const workerUrl = URL.createObjectURL(new Blob([code, "\n", workerMain.toString(), "\nworkerMain(ort);\n"], { type: "text/javascript" }));
+        urls = [wasmUrl, workerUrl];
+        worker = new Worker(workerUrl, { type: "module", name: "Car HUD fingerprints" });
+        await new Promise((ok, fail) => {
+          const timer = setTimeout(() => fail(Error("timeout")), LOAD_MS);
+          worker.onmessage = ({ data }) => {
+            clearTimeout(timer);
+            data?.kind === "ready" ? ok() : fail(Error(data?.message || "failed"));
+          };
+          worker.onerror = () => {
+            clearTimeout(timer);
+            fail(Error("worker"));
+          };
+          worker.postMessage({ kind: "init", wasm: wasmUrl, model }, [model]);
+        });
+        worker.onmessage = ({ data }) => {
+          const done = waiting.get(data?.id);
+          if (!done) return;
+          waiting.delete(data.id);
+          done(data.kind === "vectors" ? data.vectors : null);
+        };
+        worker.onerror = () => {
+          write("off:error");
+          stop2();
+        };
+        state = "ready";
+        write("ok");
+      } catch (e) {
+        reason = String(e?.message || e).slice(0, 160);
+        write(e?.message === "integrity" ? "off:integrity" : "");
+        stop2();
+      }
+    }
+    async function embed(source, boxes) {
+      if (state !== "ready" || !source || !boxes.length) return null;
+      const count2 = boxes.length, plane = SIZE2 * SIZE2, pixels2 = new Float32Array(count2 * 3 * plane);
+      const square = document.createElement("canvas");
+      square.width = square.height = SIZE2;
+      const g = square.getContext("2d", { willReadFrequently: true });
+      boxes.forEach((box, k) => {
+        const c = cropSquare(box, source.width, source.height);
+        g.drawImage(source, c.x, c.y, c.side, c.side, 0, 0, SIZE2, SIZE2);
+        const d = g.getImageData(0, 0, SIZE2, SIZE2).data, base = k * 3 * plane;
+        for (let i = 0; i < plane; i++) {
+          pixels2[base + i] = d[i * 4] / 255;
+          pixels2[base + plane + i] = d[i * 4 + 1] / 255;
+          pixels2[base + 2 * plane + i] = d[i * 4 + 2] / 255;
+        }
+      });
+      const id = ++key2;
+      const started = performance.now();
+      const result = await new Promise((done) => {
+        const timer = setTimeout(() => {
+          waiting.delete(id);
+          done(null);
+        }, TIMEOUT_MS);
+        waiting.set(id, (v) => {
+          clearTimeout(timer);
+          done(v);
+        });
+        worker.postMessage({ kind: "embed", id, pixels: pixels2, count: count2 }, [pixels2.buffer]);
+      });
+      if (!result || performance.now() - started > TIMEOUT_MS) {
+        if (++slow >= MAX_SLOW) stop2();
+        return null;
+      }
+      slow = 0;
+      return result;
+    }
+    return { start, embed, get state() {
+      return state;
+    }, get reason() {
+      return reason;
+    }, close: () => stop2("idle") };
+  }
+
+  // src/app/fingerprint-rule.mjs
+  var LEAD = 0.1;
+  var ALONE = 0.9;
+  var FLOOR = 0.6;
+  var MIN_SIDE = 22;
+  function dot(a, b) {
+    let s = 0;
+    for (let i = 0; i < a.length; i++) s += a[i] * b[i];
+    return s;
+  }
+  function samePrintCar(target, candidate, others = []) {
+    const targets = (Array.isArray(target?.[0]) || target?.[0]?.length ? target : [target]).filter(Boolean);
+    if (!targets.length || !candidate) return { same: false, different: false };
+    const like = (v) => Math.max(...targets.map((t) => dot(t, v)));
+    const score = like(candidate);
+    if (!others.length) return { same: score >= ALONE, different: score < FLOOR, score };
+    const lead = score - Math.max(...others.map(like));
+    return { same: lead >= LEAD && score >= FLOOR, different: lead <= -LEAD || score < FLOOR, score, lead };
+  }
+  var bigEnough = (box) => Math.min(box.w, box.h) >= MIN_SIDE;
 
   // src/app/network.mjs
   function endpoint(input, code) {
@@ -3856,7 +4097,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     };
     return !!n2(a) && n2(a) === n2(b);
   };
-  function verified(camera2, decoded, vin2) {
+  function verified2(camera2, decoded, vin2) {
     const spec = (label2) => decoded.specs?.find(([k]) => k === label2)?.[1];
     const hp = spec("Output (hp)"), litres = spec("Engine (L)"), cyl = spec("Cylinders");
     const engine = litres ? Number(litres).toFixed(1) + " L" + (cyl ? " " + cyl + "-cyl" : "") : null;
@@ -4288,7 +4529,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         if (!entry?.car || !cars.includes(entry)) return null;
         const before = entry.car.source === "vin" ? entry.car.guessed : labelFor(entry.car);
         scoreAis(entry.car, decoded);
-        entry.car = verified(entry.car.source === "vin" ? null : entry.car, decoded, vin2);
+        entry.car = verified2(entry.car.source === "vin" ? null : entry.car, decoded, vin2);
         if (entry.car.guessed == null) entry.car.guessed = before;
         entry.at = t;
         render2();
@@ -4448,6 +4689,13 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         status(evidenceState(active.car) === "visual" ? "Visual match supported by your checks. VIN unverified." : "Visual suggestion only.");
       }
     });
+    const prints = createFingerprints();
+    async function printCheck(subject, source, box, boxes) {
+      if (prints.state !== "ready" || !subject.prints || !bigEnough(box)) return null;
+      const rest = boxes.filter((b) => b.kind === "vehicle" && overlap(b, box) < 0.05);
+      const vectors = await prints.embed(source, [box, ...rest]);
+      return vectors ? samePrintCar(subject.prints, vectors[0], vectors.slice(1)) : null;
+    }
     const garage = createGarage({ onResolved(e) {
       if (!active || active.memo !== e || active.car || active.searching || active.waiting) return;
       if (e.car) {
@@ -4537,11 +4785,11 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         }
         const d = residual(subject.lock.origin.luma, obs.look.luma);
         matches++;
-        if (!best || d < best.d) best = { obs, d };
+        if (!best || d < best.d) best = { obs, d, near };
       }
       if (matches > 1) return { other: true };
       if (!best) return other ? { other } : null;
-      return { lock: { ...startTrack(best.obs, frame, subject.lastMediaTime), origin: subject.lock.origin, views: subject.lock.views } };
+      return { near: best.near, lock: { ...startTrack(best.obs, frame, subject.lastMediaTime), origin: subject.lock.origin, views: subject.lock.views } };
     }
     function resume(subject, lock) {
       subject.lock = lock;
@@ -4663,8 +4911,18 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         }
         const frame = sample(source);
         if (subject?.searching) {
+          if (subject.searching.checking) return;
           const found = reacquire(subject, frame, boxes, at2);
-          if (found?.lock) resume(subject, found.lock);
+          if (found?.lock && subject.prints && prints.state === "ready" && bigEnough(found.lock.latest.box)) {
+            const searching = subject.searching;
+            searching.checking = true;
+            printCheck(subject, source, found.lock.latest.box, boxes).then((v) => {
+              if (active !== subject || subject.searching !== searching) return;
+              searching.checking = false;
+              if (!v?.different) resume(subject, found.lock);
+              else if (found.near) lose(subject, searching.reason);
+            });
+          } else if (found?.lock) resume(subject, found.lock);
           else if (found?.other || now2() - subject.searching.since > (liveMode && (subject.car || subject.remembered) ? 1500 : SEARCH_MS)) lose(subject, subject.searching.reason);
         } else if (subject) {
           const finished = now2();
@@ -4675,6 +4933,30 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
             subject.missed = (subject.missed || 0) + 1;
             subject.missReason = trackLoss(next.reason || "empty", boxes);
             subject.missCheck = finished - at2;
+            guard();
+            return;
+          }
+          if (!next.lock && next.why === "look" && subject.prints && prints.state === "ready" && subject.badSince == null && (subject.missed || 0) < MISS_PASSES && bigEnough(next.observation.box)) {
+            subject.missed = (subject.missed || 0) + 1;
+            subject.missReason = trackLoss(next.reason, boxes);
+            subject.missCheck = finished - at2;
+            if (!subject.asking) {
+              subject.asking = true;
+              const obs = next.observation, media = subject.lastMediaTime;
+              printCheck(subject, source, obs.box, boxes).then((v) => {
+                subject.asking = false;
+                if (active !== subject || subject.searching) return;
+                if (v?.same) {
+                  const r = rescueTrack(subject.lock, frame, boxes, obs, at2, now2(), media);
+                  if (r.lock) {
+                    subject.lock = r.lock;
+                    subject.missed = 0;
+                    subject.missReason = null;
+                    garage.seen(subject.memo, subject.lock.latest.box);
+                  } else if (r.ignored) subject.lock = learnView(subject.lock, obs.look);
+                } else if (subject.lock.latest.at < at2) lose(subject, trackLoss("changed", boxes), now2() - at2);
+              });
+            }
             guard();
             return;
           }
@@ -4690,6 +4972,14 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           subject.missReason = null;
           subject.lock = next.lock;
           garage.seen(subject.memo, subject.lock.latest.box);
+          prints.start();
+          if (!subject.prints && !subject.printing && prints.state === "ready" && bigEnough(next.lock.latest.box)) {
+            subject.printing = true;
+            prints.embed(source, [next.lock.latest.box]).then((v) => {
+              subject.printing = false;
+              if (v) subject.prints = [v[0]];
+            });
+          }
           if (liveMode && !subject.searching && (subject.car || subject.remembered) && !selected) {
             const c = center(subject.lock.latest.box);
             const away = Math.abs(c.x - W / 2) > W * 0.34 || Math.abs(c.y - H / 2) > H * 0.34;
@@ -5008,10 +5298,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         const again = () => !retried && !auto && !second && valid() ? select(point, { pick, fresh, retried: true, expect: obs.look }) : reject("changed");
         const raw = checkLive(startTrack(obs, selectionFrame, mediaTime), liveFrame, now2());
         if (!raw.lock) return again();
-        const verified2 = verifyFrame(raw.lock, liveFrame, now2(), video.currentTime);
-        if (!verified2.lock) return again();
+        const verified3 = verifyFrame(raw.lock, liveFrame, now2(), video.currentTime);
+        if (!verified3.lock) return again();
         active = {
-          lock: verified2.lock,
+          lock: verified3.lock,
           car: null,
           lastMediaTime: mediaTime,
           print: obs.print,
