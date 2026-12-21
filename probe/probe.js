@@ -28,6 +28,12 @@ let busy = false;
 const embeds = {};
 let photo = null;
 
+// Opening probe/?reset starts over: clears this page's results and chosen photo, nothing else.
+if (new URLSearchParams(location.search).has("reset")) {
+  localStorage.removeItem(KEY);
+  sessionStorage.removeItem("car-hud-probe-photo");
+  history.replaceState(null, "", location.pathname);
+}
 let report = read();
 for (const t of Object.values(report.tests)) {
   if (t.status === "running") { t.status = "crashed"; t.note = "The page reloaded during this test (out of memory, or a WebGPU crash)."; }
