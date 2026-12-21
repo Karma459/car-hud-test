@@ -21,3 +21,6 @@ td:first-child { color: var(--dim); width: 44%; }
 .ok { color: var(--go); } .bad { color: var(--bad); } .warn { color: var(--warn); }
 pre { white-space: pre-wrap; word-break: break-word; font-size: 11px; color: var(--dim); border:1px solid var(--line); padding:8px; border-radius:6px; max-height: 40vh; overflow:auto; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.pick { display:inline-flex; align-items:center; border:1px solid var(--go); color:var(--go); font-weight:600; padding:10px 14px; border-radius:6px; min-height:44px; }
+.pick:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
+.pick input { position:absolute; opacity:0; width:1px; height:1px; }

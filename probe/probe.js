@@ -1,5 +1,5 @@
 // Car HUD phone probe. Measures what this phone can run; stores only numbers under one localStorage key.
-const VERSION = "v0.32-probe.1";
+const VERSION = "v0.32-probe.2";
 const TRANSFORMERS = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js";
 const TF_WASM = "https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-wasm@4.22.0/dist/";
 const TF_SCRIPTS = [
@@ -17,26 +17,33 @@ const HF = {
   clip: { label: "MobileCLIP S0 fingerprint", kind: "clip", repo: "Xenova/mobileclip_s0", dtype: { webgpu: "fp16", wasm: "q8" }, noF16: "fp32" },
   depth: { label: "Depth Anything V2 small", kind: "depth", repo: "onnx-community/depth-anything-v2-small", dtype: { webgpu: "q4f16", wasm: "q8" }, noF16: "q8" },
 };
+// [id, label, device, input size]. Each test runs in a fresh page load so memory from one model can't sink the next.
 const TESTS = [
   ["coco-wasm", "COCO-SSD lite (today)", "wasm"],
   ["coco-webgl", "COCO-SSD lite (today)", "webgl"],
-  ["dfine-wasm", HF.dfine.label, "wasm"],
-  ["dfine-webgpu", HF.dfine.label, "webgpu"],
-  ["clip-wasm", HF.clip.label, "wasm"],
-  ["clip-webgpu", HF.clip.label, "webgpu"],
-  ["depth-webgpu", HF.depth.label, "webgpu"],
-  ["depth-wasm", HF.depth.label, "wasm"],
+  ["dfine320-wasm", "D-FINE nano @320", "wasm", 320],
+  ["dfine320-webgpu", "D-FINE nano @320", "webgpu", 320],
+  ["dfine640-webgpu", "D-FINE nano @640", "webgpu", 640],
+  ["clip-wasm", "MobileCLIP S0", "wasm"],
+  ["clip-webgpu", "MobileCLIP S0", "webgpu"],
+  ["depth266-wasm", "Depth Anything @266", "wasm", 266],
+  ["depth266-webgpu", "Depth Anything @266", "webgpu", 266],
+  ["depth518-webgpu", "Depth Anything @518", "webgpu", 518],
 ];
+const PHOTO = "car-hud-probe-photo"; // sessionStorage: a 320x400 JPEG of the user's chosen photo; never uploaded
+const DONE = ["ok", "failed", "crashed", "skipped"];
+const finished = (id) => DONE.includes(report.tests[id]?.status);
 
 const $ = (id) => document.getElementById(id);
 const video = $("video");
 let stream = null;
 let busy = false;
 const embeds = {};
+let photo = null;
 
 let report = read();
 for (const t of Object.values(report.tests)) {
-  if (t.status === "running") { t.status = "crashed"; t.note = "The page reloaded during this test, most likely out of memory."; }
+  if (t.status === "running") { t.status = "crashed"; t.note = "The page reloaded during this test (out of memory, or a WebGPU crash)."; }
 }
 save();
 
@@ -143,13 +150,28 @@ function measureFps(ms) {
     video.requestVideoFrameCallback(tick);
   });
 }
-async function camera() {
+async function startCamera() {
   if (!stream) {
     status("Starting the camera…");
     stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 } } });
     video.srcObject = stream;
     await video.play();
   }
+}
+async function still(track) {
+  if (typeof ImageCapture !== "function") return null;
+  try {
+    const t0 = performance.now();
+    const blob = await new ImageCapture(track).takePhoto();
+    const ms = Math.round(performance.now() - t0);
+    const bmp = await createImageBitmap(blob);
+    const out = { width: bmp.width, height: bmp.height, ms, kb: Math.round(blob.size / 1024), streamAfter: track.readyState };
+    bmp.close();
+    return out;
+  } catch (e) { return { error: msg(e) }; }
+}
+async function camera() {
+  await startCamera();
   const track = stream.getVideoTracks()[0];
   const caps = track.getCapabilities?.() || {};
   const set = track.getSettings();
@@ -160,6 +182,14 @@ async function camera() {
     zoom: caps.zoom ? { min: caps.zoom.min, max: caps.zoom.max } : null, torch: !!caps.torch, focusModes: caps.focusMode || null,
     deliveredFps: await measureFps(3000),
   };
+  try {
+    status("Trying 60 fps…");
+    await track.applyConstraints({ frameRate: { ideal: 60 } });
+    report.camera.at60 = { asked: 60, set: track.getSettings().frameRate, deliveredFps: await measureFps(2500) };
+    await track.applyConstraints({ frameRate: { ideal: 30 } });
+  } catch (e) { report.camera.at60 = { error: msg(e) }; }
+  status("Taking one full-resolution still…");
+  report.camera.still = await still(track);
   save();
 }
 function stopCamera() {
@@ -200,7 +230,25 @@ function synthetic() {
   for (const x of [95, 225]) { fctx.beginPath(); fctx.arc(x, 288, 26, 0, Math.PI * 2); fctx.fill(); }
   return "synthetic";
 }
+function loadPhoto() {
+  const src = sessionStorage.getItem(PHOTO);
+  if (!src) { photo = null; return Promise.resolve(); }
+  return new Promise((ok) => { const img = new Image(); img.onload = () => { photo = img; ok(); }; img.onerror = () => { photo = null; ok(); }; img.src = src; });
+}
+async function pickPhoto(file) {
+  const bmp = await createImageBitmap(file);
+  const r = 320 / 400;
+  let sw = bmp.width, sh = bmp.width / r;
+  if (sh > bmp.height) { sh = bmp.height; sw = bmp.height * r; }
+  const c = document.createElement("canvas");
+  c.width = 320; c.height = 400;
+  c.getContext("2d").drawImage(bmp, (bmp.width - sw) / 2, (bmp.height - sh) / 2, sw, sh, 0, 0, 320, 400);
+  bmp.close();
+  sessionStorage.setItem(PHOTO, c.toDataURL("image/jpeg", 0.9));
+  await loadPhoto();
+}
 function grab() {
+  if (photo) { fctx.drawImage(photo, 0, 0, 320, 400); return "photo"; }
   if (video.readyState >= 2 && video.videoWidth) {
     const vw = video.videoWidth, vh = video.videoHeight, r = 320 / 400;
     let sw = vw, sh = vw / r;
@@ -243,7 +291,7 @@ function pickDtype(def, device) {
   if (device !== "webgpu") return def.dtype.wasm;
   return report.env?.webgpu?.features?.includes("shader-f16") ? def.dtype.webgpu : def.noF16;
 }
-async function hf(key, device) {
+async function hf(key, device, size) {
   const def = HF[key];
   const { pipeline, RawImage, AutoProcessor, CLIPVisionModelWithProjection } = await transformers();
   const dtype = pickDtype(def, device);
@@ -260,9 +308,15 @@ async function hf(key, device) {
   }
   const task = def.kind === "detect" ? "object-detection" : "depth-estimation";
   const pipe = await pipeline(task, def.repo, { device, dtype });
+  let sizeApplied = null;
+  if (size) {
+    const ip = pipe.processor?.image_processor ?? pipe.processor;
+    if (ip && "size" in ip) { ip.size = { height: size, width: size }; sizeApplied = size; }
+    else sizeApplied = "not applied";
+  }
   return {
-    dtype,
-    step: (c) => (def.kind === "detect" ? pipe(RawImage.fromCanvas(c), { threshold: 0.4 }) : pipe(RawImage.fromCanvas(c))),
+    dtype, sizeApplied,
+    step: (c) => (def.kind === "detect" ? pipe(RawImage.fromCanvas(c), { threshold: 0.3 }) : pipe(RawImage.fromCanvas(c))),
     describe: (out) => def.kind === "detect"
       ? { found: out.slice(0, 6).map((d) => `${d.label} ${d.score.toFixed(2)}`), vehicles: out.filter((d) => VEHICLES.has(d.label)).length }
       : { depthMap: out?.depth ? `${out.depth.width}x${out.depth.height}` : null },
@@ -273,7 +327,7 @@ function cosine(a, b) { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] 
 
 // ---------- test runner ----------
 async function runTest(id) {
-  const [, label, device] = TESTS.find((t) => t[0] === id);
+  const [, label, device, size] = TESTS.find((t) => t[0] === id);
   if (device === "webgpu" && report.env && !report.env.webgpu?.available) {
     report.tests[id] = { name: label, device, status: "skipped", note: "No WebGPU on this phone." };
     return save();
@@ -284,8 +338,9 @@ async function runTest(id) {
   try {
     status(`${label} (${device}): loading…`);
     const t0 = performance.now();
-    m = id.startsWith("coco") ? await coco(device) : await hf(id.split("-")[0], device);
+    m = id.startsWith("coco") ? await coco(device) : await hf(id.split("-")[0].replace(/\d+$/, ""), device, size);
     t.dtype = m.dtype;
+    if (m.sizeApplied != null) t.sizeApplied = m.sizeApplied;
     t.loadMs = Math.round(performance.now() - t0);
     status(`${label} (${device}): first run…`);
     let input = grab();
@@ -324,21 +379,38 @@ async function guard(work) {
   if (busy) return;
   busy = true;
   document.querySelectorAll("button:not(#copy)").forEach((b) => (b.disabled = true));
-  try { await work(); status("Done. Tap Copy report and paste it to Claude."); }
+  try { if ((await work()) !== "reload") status("Done. Tap Copy report and paste it to Claude."); }
   catch (e) { status("Stopped: " + msg(e)); }
   finally { busy = false; document.querySelectorAll("button").forEach((b) => (b.disabled = false)); }
 }
+// One test per page load: run the next unfinished test, then reload so the next one starts with clean memory.
 async function runAll() {
-  // Ask for motion and camera while the tap still counts as a user gesture.
-  const asks = [motion().catch((e) => { report.motion = { error: msg(e) }; }), camera().catch((e) => { report.camera = { error: msg(e) }; })];
-  await Promise.all(asks);
-  save();
-  await environment();
-  for (const [id] of TESTS) {
-    const done = report.tests[id];
-    if (done && ["ok", "crashed", "skipped"].includes(done.status)) continue;
-    await runTest(id);
+  report.continue = false;
+  if (!report.env) {
+    // Ask for motion and camera while the tap still counts as a user gesture.
+    const asks = [motion().catch((e) => { report.motion = { error: msg(e) }; }), camera().catch((e) => { report.camera = { error: msg(e) }; })];
+    await Promise.all(asks);
+    save();
+    await environment();
+  } else if (!photo) {
+    await startCamera().catch(() => {});
   }
+  const next = TESTS.find(([id]) => !finished(id));
+  if (!next) return;
+  await runTest(next[0]);
+  if (!TESTS.some(([id]) => !finished(id))) return;
+  report.continue = true;
+  save();
+  status("Reloading for the next test…");
+  setTimeout(() => location.reload(), 700);
+  return "reload";
+}
+function labelRunButton() {
+  const left = TESTS.filter(([id]) => !finished(id)).length;
+  const b = $("run-all");
+  if (!report.env || left === TESTS.length) b.textContent = "Run everything";
+  else if (left) b.textContent = `Continue: ${TESTS.length - left + 1} of ${TESTS.length}${photo ? "" : " (tap each time)"}`;
+  else b.textContent = "All tests done";
 }
 
 // ---------- report ----------
@@ -358,6 +430,9 @@ function render() {
   }
   const c = report.camera;
   if (c) row(body, "Camera", c.error ? c.error : `${c.settings.width}x${c.settings.height} · ${c.deliveredFps ?? "?"} fps delivered · max ${c.max.frameRate ?? "?"} fps${c.zoom ? ` · zoom ${c.zoom.min}–${c.zoom.max}` : ""}`, c.error ? "bad" : "");
+  if (c?.at60) row(body, "Camera at 60 fps", c.at60.error || `${c.at60.deliveredFps ?? "?"} fps delivered`, c.at60.deliveredFps > 45 ? "ok" : "warn");
+  if (c?.still) row(body, "Full-res still", c.still.error || `${c.still.width}x${c.still.height} · ${c.still.ms} ms · ${c.still.kb} KB · stream ${c.still.streamAfter}`, c.still.error ? "bad" : "ok");
+  row(body, "Test picture", photo ? "your car photo" : "live camera");
   const mo = report.motion;
   if (mo) row(body, "Motion sensors", mo.error ? mo.error : mo.permission && mo.permission !== "granted" && mo.permission !== "not needed" ? `permission ${mo.permission}` : mo.available ? `${mo.hz} Hz · gyro ${mo.gyro ? "yes" : "no"}` : "not available", mo.gyro ? "ok" : "warn");
   for (const [id, label, device] of TESTS) {
@@ -371,6 +446,7 @@ function render() {
   }
   if (report.clipAgreement != null) row(body, "Fingerprint WASM vs WebGPU", `${report.clipAgreement} (1.0 = identical)`, report.clipAgreement > 0.98 ? "ok" : "warn");
   $("report").textContent = JSON.stringify(report, null, 1);
+  labelRunButton();
 }
 
 // ---------- wiring ----------
@@ -378,7 +454,7 @@ const holder = $("model-buttons");
 for (const [id, label, device] of TESTS) {
   const b = document.createElement("button");
   b.type = "button";
-  b.textContent = `${label.replace(/ \(today\)| detector| fingerprint/g, "")} · ${device}`;
+  b.textContent = `${label.replace(/ \(today\)/, "")} · ${device}`;
   b.addEventListener("click", () => guard(async () => { if (!report.env) await environment(); await runTest(id); }));
   holder.append(b);
 }
@@ -386,10 +462,20 @@ $("run-all").addEventListener("click", () => guard(runAll));
 $("camera").addEventListener("click", () => guard(camera));
 $("motion").addEventListener("click", () => guard(motion));
 $("stop").addEventListener("click", stopCamera);
+$("photo").addEventListener("change", (e) => {
+  const f = e.target.files?.[0];
+  if (f) pickPhoto(f).then(() => { status("Car photo set. Every test will use it."); render(); }).catch((err) => status("Could not use that photo: " + msg(err)));
+});
+$("no-photo").addEventListener("click", () => { sessionStorage.removeItem(PHOTO); photo = null; status("Using the live camera."); render(); });
 $("clear").addEventListener("click", () => { report = fresh(); Object.keys(embeds).forEach((k) => delete embeds[k]); save(); status("Cleared."); });
 $("copy").addEventListener("click", async () => {
   const text = JSON.stringify(report, null, 1);
   try { await navigator.clipboard.writeText(text); status("Report copied. Paste it to Claude."); }
   catch { getSelection().selectAllChildren($("report")); status("Copy blocked. The report is selected; use Copy from the menu."); }
 });
-render();
+loadPhoto().then(() => {
+  render();
+  // With a photo, keep going on its own; with the camera, the next test waits for a tap.
+  if (report.continue && photo) setTimeout(() => guard(runAll), 800);
+  else if (report.continue) status("Tap Continue for the next test.");
+});

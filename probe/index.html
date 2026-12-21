@@ -16,7 +16,11 @@
 
 <section id="steps">
   <button id="run-all" type="button">Run everything</button>
-  <p class="hint">Point the camera at a parked car while it runs. It takes a few minutes and downloads about 150 MB of models the first time, so Wi‑Fi helps. If the page reloads mid-test, that test ran out of memory; the results so far are kept.</p>
+  <p class="hint">Best: pick a car photo first (a listing shot works), so every model sees the same car and it runs on its own. Otherwise point the camera at a car and tap Continue after each test. Each test reloads the page to start with clean memory. About 150 MB of models download the first time, so Wi‑Fi helps.</p>
+  <div class="row">
+    <label class="pick">Use a car photo<input id="photo" type="file" accept="image/*"></label>
+    <button id="no-photo" type="button">Use live camera</button>
+  </div>
   <div class="row">
     <button id="camera" type="button">Camera</button>
     <button id="motion" type="button">Motion sensors</button>
