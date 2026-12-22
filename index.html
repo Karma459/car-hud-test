@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-zuWnFUch1G6hsZu2PErCzXt5uRFSLo/GZda1IB4ymlI=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.39.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-/0rjMOEm8bsKGVzzooi5aEvsQvsd7yxaoth8HpjSz88=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.40.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -449,7 +449,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.39.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.40.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -536,7 +536,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     <p>Pointing back at a car scanned on this page reuses its answer instead of spending a scan. Second view always asks again.</p>
     <label class="option"><input id="auto-second" type="checkbox" autocomplete="off"> Automatic second view</label>
     <p>After an unsure answer, one extra scan is taken when you move to a new angle of the same car, while more than 4 scans remain.</p>
-    <p>Lot mode: a locked car is matched against Kuehn's used inventory photos; the tag names the stock number when sure, or the model with a ? when two cars look alike. Needs car fingerprints. <span id="lot-state">Loads when fingerprints turn on.</span></p>
+    <p>Lot mode: a locked car is matched against Kuehn's used inventory photos; the tag names the stock number when sure, or the model with a ? when two cars look alike. Needs car fingerprints. <span id="lot-state">Loads when fingerprints turn on.</span> Cars not on the lot get their generation and years ("≈ 2019–2025 Toyota RAV4"), learned from Wikimedia Commons photos by many photographers (Creative Commons licences).</p>
     <label class="option"><input id="prints" type="checkbox" autocomplete="off"> Car fingerprints</label>
     <p>Keeps the lock on the right car when it looks away and back. Downloads about 51 MB once, a few seconds after the first lock, so Wi‑Fi helps. Runs on the processor, leaving the graphics chip to the detector. If the page ever reloads while it loads, it turns itself off. <span id="prints-state"></span></p>
     <label class="option">Second opinion <select id="second-ai" autocomplete="off">
@@ -588,7 +588,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.39.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.40.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -1032,7 +1032,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.39.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.40.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -2815,12 +2815,12 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 
   // src/app/lot.mjs
   var LOT_EVERY_MS = 600;
-  var LOT_EMBED = "lot_embeds:dual_s0_w16";
+  var LOT_EMBED = "lot_embeds:dual_v2";
   var CAR_MIN = 0.4;
   var CAR_LEAD = 0.06;
   var CAR_VOTES = 4;
-  var MODEL_MIN = 0.3;
-  var MODEL_LEAD = 0.08;
+  var MODEL_MIN = 0.5;
+  var MODEL_LEAD = 0.04;
   var MODEL_VOTES = 3;
   var NEAREST = 200;
   function half(h) {
@@ -2904,6 +2904,61 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     }
     if (v.level === "model") return `LOT · ${v.model} ? ` + v.candidates.map((c) => `#${c.stock}`).join(" / ");
     return "";
+  }
+  var WORLD_SURE = 0.45;
+  var WORLD_SURE_LEAD = 0.08;
+  var WORLD_GUESS = 0.35;
+  var WORLD_GUESS_LEAD = 0.03;
+  var WORLD_VOTES = 3;
+  async function loadWorld(base = "lot/", fetchImpl = globalThis.fetch) {
+    try {
+      const meta = await (await fetchImpl(base + "world.json", { credentials: "omit" })).json();
+      const bytes = await (await fetchImpl(base + "world.bin", { credentials: "omit" })).arrayBuffer();
+      if (meta.bin && await sha256(bytes) !== meta.bin) return null;
+      if (meta.embed !== LOT_EMBED) return null;
+      const raw = new Uint16Array(bytes);
+      if (raw.length !== meta.gens.length * meta.dim) return null;
+      const vecs = new Float32Array(raw.length);
+      for (let i = 0; i < raw.length; i++) vecs[i] = half(raw[i]);
+      return { ...meta, vecs };
+    } catch {
+      return null;
+    }
+  }
+  function createWorldVote(world) {
+    const n2 = world.gens.length, dim = world.dim, sum = new Float64Array(n2);
+    let votes = 0;
+    return {
+      add(vec) {
+        for (let g = 0; g < n2; g++) {
+          let d = 0;
+          const o = g * dim;
+          for (let k = 0; k < dim; k++) d += world.vecs[o + k] * vec[k];
+          sum[g] += d;
+        }
+        votes++;
+      },
+      get votes() {
+        return votes;
+      },
+      verdict() {
+        if (votes < WORLD_VOTES) return { level: "none", votes };
+        let a = -1, b = -1;
+        for (let g = 0; g < n2; g++) if (a < 0 || sum[g] > sum[a]) {
+          b = a;
+          a = g;
+        } else if (b < 0 || sum[g] > sum[b]) b = g;
+        const top = sum[a] / votes, lead = (sum[a] - sum[b]) / votes;
+        if (top >= WORLD_SURE && lead >= WORLD_SURE_LEAD) return { level: "sure", gen: world.gens[a], votes };
+        if (top >= WORLD_GUESS && lead >= WORLD_GUESS_LEAD) return { level: "guess", gen: world.gens[a], votes };
+        return { level: "none", votes };
+      }
+    };
+  }
+  function worldText(v) {
+    if (v.level !== "sure" && v.level !== "guess") return "";
+    const g = v.gen;
+    return `≈ ${g.years ? g.years.replace("-", "–") + " " : ""}${g.make} ${g.model}${g.generation && !g.generation.startsWith("_") ? " (" + g.generation + ")" : ""}${v.level === "guess" ? " ?" : ""}`;
   }
 
   // src/app/track-loss.mjs
@@ -4182,11 +4237,11 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   var ort = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
   var PRINT_BUNDLE = ort + "ort.wasm.bundle.min.mjs";
   var PRINT_WASM = ort + "ort-wasm-simd-threaded.wasm";
-  var PRINT_MODEL = new URL("models/dual_s0_w16.onnx", globalThis.location?.href ?? "https://localhost/").href;
+  var PRINT_MODEL = new URL("models/dual_v2_w16.onnx", globalThis.location?.href ?? "https://localhost/").href;
   var PRINT_FILES = /* @__PURE__ */ new Map([
     [PRINT_BUNDLE, "51bd7168175767324ab0acfcfc4ca94a096a3826e3ebac9ccc4f195eb865f8dd"],
     [PRINT_WASM, "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d"],
-    [PRINT_MODEL, "5e919e23402c6e5263ca1fab76277654e814c5b154ab206b12c372f8e94e74ab"]
+    [PRINT_MODEL, "6e30cd924a8bd89208ea69b0a19cd0502e84f060592b2ce18cf5daa8def9ed68"]
   ]);
 
   // src/app/fingerprint.mjs
@@ -5190,15 +5245,16 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       enabled: () => el("prints")?.checked === true,
       onState: (s, why) => {
         text("prints-state", printWords[s] + (s === "off" && why ? `: ${why}.` : ""));
-        if (s === "ready" && !lotLoading) lotLoading = loadLot().then((p) => {
+        if (s === "ready" && !lotLoading) lotLoading = Promise.all([loadLot(), loadWorld()]).then(([p, w]) => {
           lot = p;
-          text("lot-state", p ? `On: ${p.cars.length} cars, inventory of ${p.built}.` : "Off: the lot list didn't load.");
+          world = w;
+          text("lot-state", (p ? `On: ${p.cars.length} cars, inventory of ${p.built}.` : "Off: the lot list didn't load.") + (w ? ` Any car: ${w.gens.length} generations, 1948–2026.` : ""));
         });
       }
     });
-    let lot = null, lotLoading = null;
+    let lot = null, world = null, lotLoading = null;
     function showLot(subject) {
-      const line = subject === active && subject.lot ? lotText(subject.lot.verdict()) : "";
+      const line = subject !== active ? "" : subject.lot && lotText(subject.lot.verdict()) || subject.world && worldText(subject.world.verdict()) || "";
       text("tag-lot", line);
       el("tag-lot").hidden = !line;
     }
@@ -5543,13 +5599,14 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
               subject.printing = false;
               if (v) subject.prints = [v[0]];
             });
-          } else if (lot && prints.state === "ready" && !subject.lotAsking && now2() - (subject.lotAt ?? -Infinity) >= LOT_EVERY_MS && bigEnough(next.lock.latest.box)) {
+          } else if ((lot || world) && prints.state === "ready" && !subject.lotAsking && now2() - (subject.lotAt ?? -Infinity) >= LOT_EVERY_MS && bigEnough(next.lock.latest.box)) {
             subject.lotAt = now2();
             subject.lotAsking = true;
             prints.embed(source, [next.lock.latest.box]).then((v) => {
               subject.lotAsking = false;
               if (!v?.lot?.[0] || subject !== active) return;
-              (subject.lot ||= createVote(lot)).add(matchCars(lot, v.lot[0]));
+              if (lot) (subject.lot ||= createVote(lot)).add(matchCars(lot, v.lot[0]));
+              if (world) (subject.world ||= createWorldVote(world)).add(v.lot[0]);
               showLot(subject);
             });
           }
