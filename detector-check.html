@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-JfjuP+OghrlieEVVPr7mkEtCfPqDr27J2Ry41LydxrQ=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Car HUD detector check · 0.35.1-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ZjMbxrgjut9kURT5tP+osRNpglEKj+uAXvdenzpHw24=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Car HUD detector check · 0.36.0-lab.1</title>
 <style>body{font:16px -apple-system,system-ui,sans-serif;background:#0c1014;color:#e9fbff;padding:20px}button{font-size:18px;padding:12px 18px;border-radius:10px}pre{white-space:pre-wrap;font-size:15px}</style>
 </head><body><h1>Detector check</h1><p>Runs the real car detector once under the app's security policy. No camera.</p>
 <button id="go" type="button">Run check</button><pre id="out"></pre><script>
@@ -8,7 +8,7 @@
   // src/app/geometry.mjs
   var W = 160;
   var H = 200;
-  var RETICLE = Object.freeze({ x: W * 0.5, y: H * 0.56 });
+  var RETICLE = { x: W * 0.5, y: H * 0.56 };
   var clamp = (v, min, max) => Math.max(min, Math.min(v, max));
   function detectionBoxes(items, width, height, threshold) {
     const boxes = [];
@@ -57,7 +57,7 @@
     return true;
   }
   function forDetector(source, full) {
-    const frame = canvas(full ? 320 : source.width, full ? 400 : source.height);
+    const frame = canvas(full ? 2 * W : source.width, full ? 2 * H : source.height);
     const ctx = frame.getContext("2d", { willReadFrequently: true });
     ctx.drawImage(source, 0, 0, frame.width, frame.height);
     if (!ctx.getImageData) return full ? frame : source;
@@ -138,7 +138,7 @@
   function detectorThread() {
     let model;
     async function infer({ pixels, width, height }) {
-      if (width * height * 4 !== pixels.length || width > 320 || height > 400) throw Error("Bad frame");
+      if (width * height * 4 !== pixels.length || width > 400 || height > 400 || width * height > 128e3) throw Error("Bad frame");
       const rgb = new Int32Array(width * height * 3);
       for (let s = 0, t = 0; s < pixels.length; s += 4) {
         rgb[t++] = pixels[s];

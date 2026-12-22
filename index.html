@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-p3k1mIWwVnyqb8tx38Gj5l+XVZVjACvV6j7N3GoGFPE=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.35.1-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-VxjOybu8IszyDIkXW1m2/GNbP2Spc9R3/7HWt/0UhDs=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.36.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -402,7 +402,10 @@ footer {margin-top:16px; color:#5f666d; font-size:12px; text-align:center}
   main {width:min(100%,900px)}
   #scene {display:grid; grid-template-columns:min(40%,calc((100svh - 80px)*.8)) 1fr; gap:4px 16px; align-items:center}
   #screen {grid-row:1 / 4; width:100%}
+  /* v0.36: sideways the camera view turns wide (5:4) and takes most of the width. */
+  [data-view="wide"] #scene {grid-template-columns:min(64%,calc((100svh - 24px)*1.25)) 1fr}
 }
+[data-view="wide"] #screen {aspect-ratio:5 / 4; width:min(100%, max(280px, calc((100svh - 120px) * 1.25)))}
 /* iPhone haptics: invisible switches that your finger actually toggles (see haptics.mjs). */
 input.hx,input.hx-pad {position:absolute; inset:0; width:100%; height:100%; min-height:0; margin:0; padding:0; opacity:0; border:0; cursor:pointer}
 .hx {z-index:1; border-radius:inherit}
@@ -443,7 +446,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.35.1-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.36.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -580,10 +583,182 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.35.1-lab.1 · Private lab</footer>
+  <footer>HUD v0.36.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
+  // src/app/geometry.mjs
+  var W = 160;
+  var H = 200;
+  var RETICLE = { x: W * 0.5, y: H * 0.56 };
+  var wide = () => W > H;
+  function setWide(on) {
+    if (on === wide()) return false;
+    [W, H] = on ? [200, 160] : [160, 200];
+    RETICLE.x = W * 0.5;
+    RETICLE.y = H * 0.56;
+    return true;
+  }
+  var clamp = (v, min, max) => Math.max(min, Math.min(v, max));
+  var area = (b) => b.w * b.h;
+  var center = (b) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
+  var contains = (box, pt) => pt.x >= box.x && pt.x <= box.x + box.w && pt.y >= box.y && pt.y <= box.y + box.h;
+  var digitalZoom = 1;
+  var lensZoom = 1;
+  var zoomOf = (z) => Math.min(4, Math.max(1, Number(z) || 1));
+  function setViewZoom(z, native = false) {
+    lensZoom = zoomOf(z);
+    digitalZoom = native ? 1 : lensZoom;
+  }
+  var viewZoom = () => digitalZoom;
+  var fieldZoom = () => lensZoom;
+  function viewport(width, height) {
+    if (!(width > 0 && height > 0)) throw Error("No frame available");
+    const w = Math.min(width, height * W / H) / digitalZoom, h = w * H / W;
+    return { x: (width - w) / 2, y: (height - h) / 2, w, h };
+  }
+  function toPreview(point, bounds) {
+    return {
+      x: clamp((point.clientX - bounds.left) * W / bounds.width, 0, W),
+      y: clamp((point.clientY - bounds.top) * H / bounds.height, 0, H)
+    };
+  }
+  function detectionBoxes(items, width, height, threshold) {
+    const boxes = [];
+    for (const item of items) {
+      if (!["car", "bus", "truck", "person"].includes(item?.class) || !Array.isArray(item.bbox) || item.bbox.length !== 4 || !item.bbox.every(Number.isFinite) || !Number.isFinite(item.score) || item.score < threshold || item.score > 1) continue;
+      const [x, y, w, h] = item.bbox;
+      const left = clamp(x * W / width, 0, W), top = clamp(y * H / height, 0, H);
+      const right = clamp((x + w) * W / width, 0, W), bottom = clamp((y + h) * H / height, 0, H);
+      const box = {
+        x: left,
+        y: top,
+        w: right - left,
+        h: bottom - top,
+        kind: item.class === "person" ? "person" : "vehicle",
+        score: item.score
+      };
+      if (box.w > 0 && box.h > 0) boxes.push(box);
+    }
+    return boxes;
+  }
+  function intersection(a, b) {
+    return Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  }
+  function overlap(a, b) {
+    const shared = intersection(a, b);
+    return shared / (area(a) + area(b) - shared);
+  }
+  function scanRect(box, boxes = []) {
+    let l = Math.max(0, box.x - box.w * 0.11), r = Math.min(W, box.x + box.w * 1.11);
+    let t = Math.max(0, box.y - box.h * 0.14), b = Math.min(H, box.y + box.h * 1.14);
+    for (const other of boxes) {
+      if (other === box || !intersection({ x: l, y: t, w: r - l, h: b - t }, other)) continue;
+      if (other.x + other.w <= box.x) l = Math.max(l, other.x + other.w);
+      if (other.x >= box.x + box.w) r = Math.min(r, other.x);
+      if (other.y + other.h <= box.y) t = Math.max(t, other.y + other.h);
+      if (other.y >= box.y + box.h) b = Math.min(b, other.y);
+    }
+    return { x: l, y: t, w: r - l, h: b - t };
+  }
+  var MINOR_SHARE = 0.08;
+  var COVER_LIMIT = 0.4;
+  var PICK_COVER = 0.7;
+  var TWIN_IOU = 0.5;
+  var clip = (a, b) => {
+    const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y);
+    const w = Math.min(a.x + a.w, b.x + b.w) - x, h = Math.min(a.y + a.h, b.y + b.h) - y;
+    return w > 0 && h > 0 ? { x, y, w, h } : null;
+  };
+  function maskParts(rect, box, other) {
+    const n2 = clip(rect, other);
+    if (!n2) return [];
+    const bands = [
+      { x: n2.x, y: n2.y, w: box.x - n2.x, h: n2.h },
+      { x: box.x + box.w, y: n2.y, w: n2.x + n2.w - box.x - box.w, h: n2.h },
+      { x: Math.max(n2.x, box.x), y: n2.y, w: Math.min(n2.x + n2.w, box.x + box.w) - Math.max(n2.x, box.x), h: box.y - n2.y },
+      { x: Math.max(n2.x, box.x), y: box.y + box.h, w: Math.min(n2.x + n2.w, box.x + box.w) - Math.max(n2.x, box.x), h: n2.y + n2.h - box.y - box.h }
+    ];
+    return bands.map((b) => clip(b, n2)).filter(Boolean);
+  }
+  var PERSON_COVER = 1 / 3;
+  function personMasks(rect, box, people = []) {
+    const masks = [];
+    for (const p of people) {
+      const part = clip(rect, p);
+      if (!part) continue;
+      if (intersection(box, p) > PERSON_COVER * area(box)) return null;
+      masks.push(clip(rect, { x: part.x - 2, y: part.y - 2, w: part.w + 4, h: part.h + 4 }));
+    }
+    return masks;
+  }
+  function inspectBox(boxes, box, auto = false, minor = MINOR_SHARE, explicit = false) {
+    if (!box || box.kind === "person") return { reason: "empty" };
+    if (box.w < (auto ? 32 : 21) || box.h < (auto ? 26 : 16)) return { reason: "small" };
+    if (box.score < (auto ? 0.52 : 0.38)) return { reason: "weak" };
+    const rect = scanRect(box, boxes), masks = [];
+    for (const n2 of boxes) {
+      if (n2 === box) continue;
+      const visible = intersection(rect, n2);
+      if (n2.kind === "person" && visible > 0) return { reason: "person" };
+      if (!(visible > 0.12 * Math.min(area(n2), area(box)) && visible > minor * area(box))) continue;
+      const covered = intersection(box, n2) / area(box);
+      if (auto || !explicit && covered > COVER_LIMIT || explicit && (covered > PICK_COVER || overlap(box, n2) > TWIN_IOU)) return { reason: "ambiguous" };
+      masks.push(...maskParts(rect, box, n2));
+    }
+    return { box, rect, masks };
+  }
+  function selectAt(boxes, point, auto = false) {
+    const hits = boxes.filter((b) => b.kind !== "person" && contains(b, point));
+    if (hits.length > 1) {
+      if (auto) return { reason: "ambiguous" };
+      hits.sort((a, b) => b.y + b.h - (a.y + a.h) || area(b) - area(a));
+      const [near, far] = hits, gap = near.y + near.h - (far.y + far.h);
+      if (gap < 0.04 * H && area(near) < 1.35 * area(far)) return { reason: "ambiguous", choices: hits };
+      return inspectBox(boxes, near, auto);
+    }
+    if (!hits.length && !auto) {
+      const near = boxes.filter((b) => b.kind !== "person" && contains({ x: b.x - 0.06 * b.w, y: b.y - 0.06 * b.h, w: 1.12 * b.w, h: 1.12 * b.h }, point));
+      if (near.length === 1) return inspectBox(boxes, near[0], auto);
+    }
+    return inspectBox(boxes, hits[0], auto);
+  }
+  function samePosition(previous, next, strict = false) {
+    const a = center(previous), b = center(next), ratio = area(next) / area(previous);
+    const delta = Math.max(Math.abs(a.x - b.x) / previous.w, Math.abs(a.y - b.y) / previous.h);
+    return strict ? delta <= 0.1 && ratio >= 0.79 && ratio <= 1.26 && overlap(previous, next) >= 0.69 : delta <= 0.24 && ratio >= 0.64 && ratio <= 1.54 && overlap(previous, next) >= 0.48;
+  }
+  function followBox(previous, boxes) {
+    const matches = boxes.filter((b) => b.kind !== "person" && samePosition(previous, b));
+    if (!matches.length) return { reason: "empty" };
+    const best = matches.reduce((a, b) => overlap(previous, a) >= overlap(previous, b) ? a : b);
+    return inspectBox(boxes, best, false, MINOR_SHARE, true);
+  }
+  function carsAt(boxes, point, pad = 0.04) {
+    return boxes.filter((b) => b.kind !== "person" && contains({ x: b.x - pad * b.w, y: b.y - pad * b.h, w: (1 + 2 * pad) * b.w, h: (1 + 2 * pad) * b.h }, point)).sort((a, b) => b.y + b.h - (a.y + a.h) || area(b) - area(a));
+  }
+  function pickBox(boxes, wanted) {
+    let best = null, score = 0;
+    for (const b of boxes) {
+      if (b.kind === "person") continue;
+      const o = overlap(b, wanted);
+      if (o > score) {
+        score = o;
+        best = b;
+      }
+    }
+    if (!best || score < 0.35) return { reason: "empty" };
+    return inspectBox(boxes, best, false, MINOR_SHARE, true);
+  }
+  function exitedAway(last, b, margin = 2) {
+    const p = center(last), c = center(b);
+    const right = last.x + last.w >= W - margin, left = last.x <= margin;
+    const bottom = last.y + last.h >= H - margin, top = last.y <= margin;
+    if (right !== left && (right ? c.x < p.x - 0.25 * last.w : c.x > p.x + 0.25 * last.w)) return true;
+    if (bottom !== top && (bottom ? c.y < p.y - 0.25 * last.h : c.y > p.y + 0.25 * last.h)) return true;
+    return false;
+  }
+
   // src/app/receipt.mjs
   var labels = Object.freeze({
     opening: "Opening camera",
@@ -842,7 +1017,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.35.1-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.36.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -914,7 +1089,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     stage("ready");
   }
   function measured(box, w, h) {
-    receipt.target(box.w * w / 160, box.h * h / 200, box.w / 160);
+    receipt.target(box.w * w / W, box.h * h / H, box.w / W);
     render();
   }
   function requestFailure(err) {
@@ -926,170 +1101,6 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     if (err?.name === "AbortError") return "timeout";
     if (err instanceof SyntaxError || err?.message === "invalid-response") return "invalid";
     return "offline";
-  }
-
-  // src/app/geometry.mjs
-  var W = 160;
-  var H = 200;
-  var RETICLE = Object.freeze({ x: W * 0.5, y: H * 0.56 });
-  var clamp = (v, min, max) => Math.max(min, Math.min(v, max));
-  var area = (b) => b.w * b.h;
-  var center = (b) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
-  var contains = (box, pt) => pt.x >= box.x && pt.x <= box.x + box.w && pt.y >= box.y && pt.y <= box.y + box.h;
-  var digitalZoom = 1;
-  var lensZoom = 1;
-  var zoomOf = (z) => Math.min(4, Math.max(1, Number(z) || 1));
-  function setViewZoom(z, native = false) {
-    lensZoom = zoomOf(z);
-    digitalZoom = native ? 1 : lensZoom;
-  }
-  var viewZoom = () => digitalZoom;
-  var fieldZoom = () => lensZoom;
-  function viewport(width, height) {
-    if (!(width > 0 && height > 0)) throw Error("No frame available");
-    const w = Math.min(width, height * W / H) / digitalZoom, h = w * H / W;
-    return { x: (width - w) / 2, y: (height - h) / 2, w, h };
-  }
-  function toPreview(point, bounds) {
-    return {
-      x: clamp((point.clientX - bounds.left) * W / bounds.width, 0, W),
-      y: clamp((point.clientY - bounds.top) * H / bounds.height, 0, H)
-    };
-  }
-  function detectionBoxes(items, width, height, threshold) {
-    const boxes = [];
-    for (const item of items) {
-      if (!["car", "bus", "truck", "person"].includes(item?.class) || !Array.isArray(item.bbox) || item.bbox.length !== 4 || !item.bbox.every(Number.isFinite) || !Number.isFinite(item.score) || item.score < threshold || item.score > 1) continue;
-      const [x, y, w, h] = item.bbox;
-      const left = clamp(x * W / width, 0, W), top = clamp(y * H / height, 0, H);
-      const right = clamp((x + w) * W / width, 0, W), bottom = clamp((y + h) * H / height, 0, H);
-      const box = {
-        x: left,
-        y: top,
-        w: right - left,
-        h: bottom - top,
-        kind: item.class === "person" ? "person" : "vehicle",
-        score: item.score
-      };
-      if (box.w > 0 && box.h > 0) boxes.push(box);
-    }
-    return boxes;
-  }
-  function intersection(a, b) {
-    return Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
-  }
-  function overlap(a, b) {
-    const shared = intersection(a, b);
-    return shared / (area(a) + area(b) - shared);
-  }
-  function scanRect(box, boxes = []) {
-    let l = Math.max(0, box.x - box.w * 0.11), r = Math.min(W, box.x + box.w * 1.11);
-    let t = Math.max(0, box.y - box.h * 0.14), b = Math.min(H, box.y + box.h * 1.14);
-    for (const other of boxes) {
-      if (other === box || !intersection({ x: l, y: t, w: r - l, h: b - t }, other)) continue;
-      if (other.x + other.w <= box.x) l = Math.max(l, other.x + other.w);
-      if (other.x >= box.x + box.w) r = Math.min(r, other.x);
-      if (other.y + other.h <= box.y) t = Math.max(t, other.y + other.h);
-      if (other.y >= box.y + box.h) b = Math.min(b, other.y);
-    }
-    return { x: l, y: t, w: r - l, h: b - t };
-  }
-  var MINOR_SHARE = 0.08;
-  var COVER_LIMIT = 0.4;
-  var PICK_COVER = 0.7;
-  var TWIN_IOU = 0.5;
-  var clip = (a, b) => {
-    const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y);
-    const w = Math.min(a.x + a.w, b.x + b.w) - x, h = Math.min(a.y + a.h, b.y + b.h) - y;
-    return w > 0 && h > 0 ? { x, y, w, h } : null;
-  };
-  function maskParts(rect, box, other) {
-    const n2 = clip(rect, other);
-    if (!n2) return [];
-    const bands = [
-      { x: n2.x, y: n2.y, w: box.x - n2.x, h: n2.h },
-      { x: box.x + box.w, y: n2.y, w: n2.x + n2.w - box.x - box.w, h: n2.h },
-      { x: Math.max(n2.x, box.x), y: n2.y, w: Math.min(n2.x + n2.w, box.x + box.w) - Math.max(n2.x, box.x), h: box.y - n2.y },
-      { x: Math.max(n2.x, box.x), y: box.y + box.h, w: Math.min(n2.x + n2.w, box.x + box.w) - Math.max(n2.x, box.x), h: n2.y + n2.h - box.y - box.h }
-    ];
-    return bands.map((b) => clip(b, n2)).filter(Boolean);
-  }
-  var PERSON_COVER = 1 / 3;
-  function personMasks(rect, box, people = []) {
-    const masks = [];
-    for (const p of people) {
-      const part = clip(rect, p);
-      if (!part) continue;
-      if (intersection(box, p) > PERSON_COVER * area(box)) return null;
-      masks.push(clip(rect, { x: part.x - 2, y: part.y - 2, w: part.w + 4, h: part.h + 4 }));
-    }
-    return masks;
-  }
-  function inspectBox(boxes, box, auto = false, minor = MINOR_SHARE, explicit = false) {
-    if (!box || box.kind === "person") return { reason: "empty" };
-    if (box.w < (auto ? 32 : 21) || box.h < (auto ? 26 : 16)) return { reason: "small" };
-    if (box.score < (auto ? 0.52 : 0.38)) return { reason: "weak" };
-    const rect = scanRect(box, boxes), masks = [];
-    for (const n2 of boxes) {
-      if (n2 === box) continue;
-      const visible = intersection(rect, n2);
-      if (n2.kind === "person" && visible > 0) return { reason: "person" };
-      if (!(visible > 0.12 * Math.min(area(n2), area(box)) && visible > minor * area(box))) continue;
-      const covered = intersection(box, n2) / area(box);
-      if (auto || !explicit && covered > COVER_LIMIT || explicit && (covered > PICK_COVER || overlap(box, n2) > TWIN_IOU)) return { reason: "ambiguous" };
-      masks.push(...maskParts(rect, box, n2));
-    }
-    return { box, rect, masks };
-  }
-  function selectAt(boxes, point, auto = false) {
-    const hits = boxes.filter((b) => b.kind !== "person" && contains(b, point));
-    if (hits.length > 1) {
-      if (auto) return { reason: "ambiguous" };
-      hits.sort((a, b) => b.y + b.h - (a.y + a.h) || area(b) - area(a));
-      const [near, far] = hits, gap = near.y + near.h - (far.y + far.h);
-      if (gap < 0.04 * H && area(near) < 1.35 * area(far)) return { reason: "ambiguous", choices: hits };
-      return inspectBox(boxes, near, auto);
-    }
-    if (!hits.length && !auto) {
-      const near = boxes.filter((b) => b.kind !== "person" && contains({ x: b.x - 0.06 * b.w, y: b.y - 0.06 * b.h, w: 1.12 * b.w, h: 1.12 * b.h }, point));
-      if (near.length === 1) return inspectBox(boxes, near[0], auto);
-    }
-    return inspectBox(boxes, hits[0], auto);
-  }
-  function samePosition(previous, next, strict = false) {
-    const a = center(previous), b = center(next), ratio = area(next) / area(previous);
-    const delta = Math.max(Math.abs(a.x - b.x) / previous.w, Math.abs(a.y - b.y) / previous.h);
-    return strict ? delta <= 0.1 && ratio >= 0.79 && ratio <= 1.26 && overlap(previous, next) >= 0.69 : delta <= 0.24 && ratio >= 0.64 && ratio <= 1.54 && overlap(previous, next) >= 0.48;
-  }
-  function followBox(previous, boxes) {
-    const matches = boxes.filter((b) => b.kind !== "person" && samePosition(previous, b));
-    if (!matches.length) return { reason: "empty" };
-    const best = matches.reduce((a, b) => overlap(previous, a) >= overlap(previous, b) ? a : b);
-    return inspectBox(boxes, best, false, MINOR_SHARE, true);
-  }
-  function carsAt(boxes, point, pad = 0.04) {
-    return boxes.filter((b) => b.kind !== "person" && contains({ x: b.x - pad * b.w, y: b.y - pad * b.h, w: (1 + 2 * pad) * b.w, h: (1 + 2 * pad) * b.h }, point)).sort((a, b) => b.y + b.h - (a.y + a.h) || area(b) - area(a));
-  }
-  function pickBox(boxes, wanted) {
-    let best = null, score = 0;
-    for (const b of boxes) {
-      if (b.kind === "person") continue;
-      const o = overlap(b, wanted);
-      if (o > score) {
-        score = o;
-        best = b;
-      }
-    }
-    if (!best || score < 0.35) return { reason: "empty" };
-    return inspectBox(boxes, best, false, MINOR_SHARE, true);
-  }
-  function exitedAway(last, b, margin = 2) {
-    const p = center(last), c = center(b);
-    const right = last.x + last.w >= W - margin, left = last.x <= margin;
-    const bottom = last.y + last.h >= H - margin, top = last.y <= margin;
-    if (right !== left && (right ? c.x < p.x - 0.25 * last.w : c.x > p.x + 0.25 * last.w)) return true;
-    if (bottom !== top && (bottom ? c.y < p.y - 0.25 * last.h : c.y > p.y + 0.25 * last.h)) return true;
-    return false;
   }
 
   // src/shared/identity.mjs
@@ -1218,7 +1229,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     return true;
   }
   function forDetector(source, full) {
-    const frame = canvas(full ? 320 : source.width, full ? 400 : source.height);
+    const frame = canvas(full ? 2 * W : source.width, full ? 2 * H : source.height);
     const ctx = frame.getContext("2d", { willReadFrequently: true });
     ctx.drawImage(source, 0, 0, frame.width, frame.height);
     if (!ctx.getImageData) return full ? frame : source;
@@ -1236,6 +1247,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     const sample = canvas(W, H);
     const ctx = sample.getContext("2d", { willReadFrequently: true });
     return (source) => {
+      if (sample.width !== W || sample.height !== H) {
+        sample.width = W;
+        sample.height = H;
+      }
       if (source.tagName === "VIDEO") {
         if (!ready(source)) return null;
         drawCover(sample, source);
@@ -1329,7 +1344,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   function detectorThread() {
     let model;
     async function infer({ pixels: pixels2, width, height }) {
-      if (width * height * 4 !== pixels2.length || width > 320 || height > 400) throw Error("Bad frame");
+      if (width * height * 4 !== pixels2.length || width > 400 || height > 400 || width * height > 128e3) throw Error("Bad frame");
       const rgb = new Int32Array(width * height * 3);
       for (let s = 0, t = 0; s < pixels2.length; s += 4) {
         rgb[t++] = pixels2[s];
@@ -2421,6 +2436,14 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       showZoom(z, native);
       if (!quiet) scanner2.zoomed?.(z);
     }
+    function orient(quiet = false) {
+      const on = innerWidth > innerHeight;
+      if (!setWide(on)) return;
+      document.documentElement.dataset.view = on ? "wide" : "tall";
+      if (!quiet && stream) scanner2.reoriented?.(on);
+    }
+    orient(true);
+    addEventListener("resize", () => orient());
     el("zoom").addEventListener("click", () => {
       if (!stream) return;
       void setZoom(ZOOMS[(ZOOMS.indexOf(zoom) + 1) % ZOOMS.length]);
@@ -2886,10 +2909,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   async function focused(model, source, point, valid, at2, prior = null) {
     const area2 = focusArea(point);
     const detail = document.createElement("canvas");
-    detail.width = 320;
-    detail.height = 400;
+    detail.width = 2 * W;
+    detail.height = 2 * H;
     const sx = source.width / W, sy = source.height / H;
-    detail.getContext("2d").drawImage(source, area2.x * sx, area2.y * sy, area2.w * sx, area2.h * sy, 0, 0, 320, 400);
+    detail.getContext("2d").drawImage(source, area2.x * sx, area2.y * sy, area2.w * sx, area2.h * sy, 0, 0, 2 * W, 2 * H);
     const boxes = await detect(model, detail, false, valid);
     if (!valid() || !boxes || performance.now() - at2 > MAX_AGE_MS) return { reason: "stale" };
     return acceptFocus(boxes, area2, point, prior);
@@ -3888,6 +3911,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     if (result.reason === "empty" && !crossed && !lock.paused && capture.latest === lock.latest)
       result = scaleContinuation(capture, frame, boxes, capturedAt, now3) || measuredScale(capture, frame, boxes, capturedAt, now3, media) || result;
     if (!result.lock) return result;
+    if (!crossed && lock.template && capture.overlay && capture.overlay !== capture.latest.box) {
+      const guard = followBox(capture.overlay, boxes);
+      if (!guard.reason && overlap(guard.box, result.lock.latest.box) < 0.5) return { reason: "weak" };
+    }
     return finish(lock, result, crossed, capture, frame, boxes, capturedAt, now3, media);
   }
   function rescueTrack(lock, frame, boxes, observation, capturedAt, now3, media) {
@@ -4941,7 +4968,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       const vectors = await prints.embed(source, [box, ...rest]);
       return vectors ? samePrintCar(subject.prints, vectors[0], vectors.slice(1)) : null;
     }
-    const roster = createRoster();
+    let roster = createRoster();
     const garage = createGarage({ onResolved(e) {
       if (!active || active.memo !== e || active.car || active.searching || active.waiting) return;
       if (e.car) {
@@ -5627,7 +5654,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           return;
         }
         stage("crop");
-        if (obs.box.w * source.width / 160 < 96 || obs.box.h * source.height / 200 < 60)
+        if (obs.box.w * source.width / W < 96 || obs.box.h * source.height / H < 60)
           return reject("pixels");
         const people = personMasks(obs.rect, obs.box, boxes.people);
         if (!people) return reject("person");
@@ -5785,6 +5812,11 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       // A tag's boxes and stored looks are at the old zoom, so a zoom change starts fresh.
       zoomed(z) {
         release(`Zoom ${z}×. Tap one car to lock it.`, true);
+      },
+      // v0.36: turning the phone changes the view's shape; every box and stored look is from the old one.
+      reoriented(wide2) {
+        roster = createRoster();
+        release(`${wide2 ? "Wide" : "Tall"} view. Tap one car to lock it.`, true);
       },
       setVinReader(fn) {
         vinReader = fn;
