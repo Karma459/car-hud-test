@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-mhYcEm1W9OhNGs3x/utRuOeN+4osxOW/fS1dYsuyeDA=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.37.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-BHHQHH2eLIfQ0itWZw1xxho9a6JWBLbANexUysWO+zs=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.38.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -181,7 +181,10 @@ h1 svg {color:var(--xenon)}
 #tag span {display:block; font-size:13px; color:var(--dim); margin-top:3px}
 #tag #tag-data {font-family:var(--numbers); font-weight:600; color:#cfe8ff; font-variant-numeric:tabular-nums}
 .tag-open {position:absolute; right:9px; top:calc(50% - 7px); color:var(--xenon)}
-#tag #tag-guess {color:var(--dim); border-top:.5px solid rgba(255,255,255,.14); margin-top:6px; padding-top:5px}
+#tag /* v0.38 lot mode: the inventory car this one looks like (stock number), amber like a lot tag. */
+#tag-lot {display:block; margin-top:3px; font:600 11.5px var(--numbers); color:#ffd60a; letter-spacing:.2px}
+#tag-lot[hidden] {display:none}
+#tag-guess {color:var(--dim); border-top:.5px solid rgba(255,255,255,.14); margin-top:6px; padding-top:5px}
 /* "?" on anything the camera guessed. */
 .q {display:inline-block; margin-left:6px; padding:0 6px; border-radius:6px; background:var(--guess); color:#1d1300;
   font-weight:800; line-height:1.3; letter-spacing:0}
@@ -446,7 +449,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.37.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.38.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -470,6 +473,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         <button id="tag" type="button" aria-haspopup="dialog" aria-controls="vehicle" aria-expanded="false">
           <span id="tag-tier" hidden></span>
           <strong id="tag-name"></strong>
+          <span id="tag-lot" hidden></span>
           <span id="tag-data"></span>
           <span id="tag-guess">Worth · unknown</span>
           <svg class="tag-open" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m6 3 5 5-5 5"/></svg>
@@ -532,6 +536,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     <p>Pointing back at a car scanned on this page reuses its answer instead of spending a scan. Second view always asks again.</p>
     <label class="option"><input id="auto-second" type="checkbox" autocomplete="off"> Automatic second view</label>
     <p>After an unsure answer, one extra scan is taken when you move to a new angle of the same car, while more than 4 scans remain.</p>
+    <p>Lot mode: a locked car is matched against Kuehn's used inventory photos; the tag names the stock number when sure, or the model with a ? when two cars look alike. Needs car fingerprints. <span id="lot-state">Loads when fingerprints turn on.</span></p>
     <label class="option"><input id="prints" type="checkbox" autocomplete="off"> Car fingerprints</label>
     <p>Keeps the lock on the right car when it looks away and back. Downloads about 38 MB once, a few seconds after the first lock, so Wi‑Fi helps. Runs on the processor, leaving the graphics chip to the detector. If the page ever reloads while it loads, it turns itself off. <span id="prints-state"></span></p>
     <label class="option">Second opinion <select id="second-ai" autocomplete="off">
@@ -583,7 +588,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.37.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.38.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -1027,7 +1032,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.37.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.38.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -2806,6 +2811,97 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     const d = det(m);
     if (Math.abs(d) < 1e-9) return null;
     return [0, 1, 2].map((c) => det(m.map((row, i) => row.map((v, j) => j === c ? b[i] : v))) / d);
+  }
+
+  // src/app/lot.mjs
+  var LOT_EVERY_MS = 1200;
+  var CAR_MIN = 0.82;
+  var CAR_LEAD = 0.05;
+  var CAR_VOTES = 4;
+  var MODEL_MIN = 0.76;
+  var MODEL_LEAD = 0.02;
+  var MODEL_VOTES = 3;
+  var NEAREST = 200;
+  function half(h) {
+    const s = h & 32768 ? -1 : 1, e = h >> 10 & 31, f = h & 1023;
+    return e === 0 ? s * 2 ** -14 * (f / 1024) : e === 31 ? f ? NaN : s * Infinity : s * 2 ** (e - 15) * (1 + f / 1024);
+  }
+  function decodePack(meta, bytes) {
+    const raw = new Uint16Array(bytes), n2 = meta.idx.length, dim = meta.dim;
+    if (raw.length !== n2 * dim || !meta.cars?.length) throw Error("Bad lot pack");
+    const vecs = new Float32Array(raw.length);
+    for (let i = 0; i < raw.length; i++) vecs[i] = half(raw[i]);
+    return { ...meta, vecs, n: n2 };
+  }
+  async function sha256(bytes) {
+    const d = await crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(d), (v) => v.toString(16).padStart(2, "0")).join("");
+  }
+  async function loadLot(base = "lot/", fetchImpl = globalThis.fetch) {
+    try {
+      const meta = await (await fetchImpl(base + "lot.json", { credentials: "omit" })).json();
+      const bytes = await (await fetchImpl(base + "lot.bin", { credentials: "omit" })).arrayBuffer();
+      if (meta.bin && await sha256(bytes) !== meta.bin) return null;
+      return decodePack(meta, bytes);
+    } catch {
+      return null;
+    }
+  }
+  function matchCars(pack, vec) {
+    const { vecs, dim, n: n2, idx } = pack, sims = new Float32Array(n2);
+    for (let i = 0; i < n2; i++) {
+      let d = 0;
+      const o = i * dim;
+      for (let k = 0; k < dim; k++) d += vecs[o + k] * vec[k];
+      sims[i] = d;
+    }
+    const order = Array.from(sims.keys()).sort((a, b) => sims[b] - sims[a]).slice(0, NEAREST);
+    const best = /* @__PURE__ */ new Map();
+    for (const i of order) if (!best.has(idx[i])) best.set(idx[i], sims[i]);
+    return best;
+  }
+  var modelOf = (car) => car.make + " " + car.model;
+  function createVote(pack) {
+    const car = /* @__PURE__ */ new Map(), model = /* @__PURE__ */ new Map();
+    let votes = 0;
+    const add2 = (m, k, v) => m.set(k, (m.get(k) || 0) + v);
+    return {
+      add(best) {
+        const perModel = /* @__PURE__ */ new Map();
+        for (const [c, s] of best) {
+          add2(car, c, s);
+          const m = modelOf(pack.cars[c]);
+          perModel.set(m, Math.max(perModel.get(m) ?? -9, s));
+        }
+        for (const [m, s] of perModel) add2(model, m, s);
+        votes++;
+      },
+      get votes() {
+        return votes;
+      },
+      verdict() {
+        const top = (m) => [...m].sort((a, b) => b[1] - a[1]);
+        const cs = top(car), ms = top(model);
+        if (cs.length < 2 || ms.length < 1) return { level: "none", votes };
+        const [c1, s1] = cs[0], s2 = cs[1][1], [m1, t1] = ms[0], t2 = ms[1]?.[1] ?? -9 * votes;
+        if (votes >= CAR_VOTES && s1 / votes >= CAR_MIN && (s1 - s2) / votes >= CAR_LEAD)
+          return { level: "car", car: pack.cars[c1], votes };
+        if (votes >= MODEL_VOTES && t1 / votes >= MODEL_MIN && (t1 - t2) / votes >= MODEL_LEAD) {
+          const ofModel = pack.cars.filter((c) => modelOf(c) === m1);
+          if (ofModel.length === 1) return { level: "car", car: ofModel[0], votes, by: "model" };
+          return { level: "model", model: m1, candidates: cs.filter(([c]) => modelOf(pack.cars[c]) === m1).slice(0, 2).map(([c]) => pack.cars[c]), votes };
+        }
+        return { level: "none", votes };
+      }
+    };
+  }
+  function lotText(v) {
+    if (v.level === "car") {
+      const c = v.car;
+      return `LOT #${c.stock} · ${c.year} ${c.make} ${c.model}${c.trim ? " " + c.trim : ""}`;
+    }
+    if (v.level === "model") return `LOT · ${v.model} ? ` + v.candidates.map((c) => `#${c.stock}`).join(" / ");
+    return "";
   }
 
   // src/app/track-loss.mjs
@@ -5092,8 +5188,20 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     const printWords = { idle: "", loading: "Downloading (about 38 MB, once)…", ready: "On.", off: "Off" };
     const prints = createFingerprints({
       enabled: () => el("prints")?.checked === true,
-      onState: (s, why) => text("prints-state", printWords[s] + (s === "off" && why ? `: ${why}.` : ""))
+      onState: (s, why) => {
+        text("prints-state", printWords[s] + (s === "off" && why ? `: ${why}.` : ""));
+        if (s === "ready" && !lotLoading) lotLoading = loadLot().then((p) => {
+          lot = p;
+          text("lot-state", p ? `On: ${p.cars.length} cars, inventory of ${p.built}.` : "Off: the lot list didn't load.");
+        });
+      }
     });
+    let lot = null, lotLoading = null;
+    function showLot(subject) {
+      const line = subject === active && subject.lot ? lotText(subject.lot.verdict()) : "";
+      text("tag-lot", line);
+      el("tag-lot").hidden = !line;
+    }
     el("prints")?.addEventListener("change", (e) => {
       try {
         localStorage.setItem("car-hud-prints-on", e.target.checked ? "on" : "off");
@@ -5151,6 +5259,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       delete el("hud").dataset.searching;
       disarm();
       clearActive();
+      text("tag-lot", "");
+      el("tag-lot").hidden = true;
     }
     function release(note = "No active tag. Tap one car to start again.", reset = false, reason = null, checkMs) {
       const canceled = !!selected?.posted || !!active?.held;
@@ -5432,6 +5542,15 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
             prints.embed(source, [next.lock.latest.box]).then((v) => {
               subject.printing = false;
               if (v) subject.prints = [v[0]];
+            });
+          } else if (lot && prints.state === "ready" && !subject.lotAsking && now2() - (subject.lotAt ?? -Infinity) >= LOT_EVERY_MS && bigEnough(next.lock.latest.box)) {
+            subject.lotAt = now2();
+            subject.lotAsking = true;
+            prints.embed(source, [next.lock.latest.box]).then((v) => {
+              subject.lotAsking = false;
+              if (!v || subject !== active) return;
+              (subject.lot ||= createVote(lot)).add(matchCars(lot, v[0]));
+              showLot(subject);
             });
           }
           if (liveMode && !subject.searching && (subject.car || subject.remembered) && !selected) {
