@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-VxjOybu8IszyDIkXW1m2/GNbP2Spc9R3/7HWt/0UhDs=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.36.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-mhYcEm1W9OhNGs3x/utRuOeN+4osxOW/fS1dYsuyeDA=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.37.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -446,7 +446,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.36.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.37.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -532,8 +532,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     <p>Pointing back at a car scanned on this page reuses its answer instead of spending a scan. Second view always asks again.</p>
     <label class="option"><input id="auto-second" type="checkbox" autocomplete="off"> Automatic second view</label>
     <p>After an unsure answer, one extra scan is taken when you move to a new angle of the same car, while more than 4 scans remain.</p>
-    <label class="option"><input id="prints" type="checkbox" autocomplete="off"> Car fingerprints (test)</label>
-    <p>Keeps the lock on the right car when it looks away and back. Downloads about 52 MB once, so use Wi‑Fi. Off by default: on an iPhone 11 it can run out of memory, and if the page ever reloads while it loads, it turns itself off. <span id="prints-state"></span></p>
+    <label class="option"><input id="prints" type="checkbox" autocomplete="off"> Car fingerprints</label>
+    <p>Keeps the lock on the right car when it looks away and back. Downloads about 38 MB once, a few seconds after the first lock, so Wi‑Fi helps. Runs on the processor, leaving the graphics chip to the detector. If the page ever reloads while it loads, it turns itself off. <span id="prints-state"></span></p>
     <label class="option">Second opinion <select id="second-ai" autocomplete="off">
       <option value="off">Off</option>
       <option value="scout">Llama 4 Scout</option>
@@ -583,7 +583,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.36.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.37.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -887,12 +887,22 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     }
     clear() {
       this.boot = "";
+      this.base = "";
       this.startup = "";
       this.last = null;
     }
     ready(backend2, ms, w, h) {
-      this.boot = keyIn(formats, backend2, "Local detector") + " · " + delay(ms) + " ms to ready · " + pixels(w) + "×" + pixels(h);
+      this.base = keyIn(formats, backend2, "Local detector") + " · " + delay(ms) + " ms to ready · " + pixels(w) + "×" + pixels(h);
+      this.boot = this.base;
       this.startup = "ready";
+    }
+    // v0.37: measured camera frame rate and gyro state, so a phone test reports what it got.
+    motion(fps, hz, learned) {
+      if (!this.base) return;
+      const f = Number.isFinite(fps) && fps > 0 ? Math.round(fps) + " fps" : "fps unknown";
+      const g = hz > 0 ? "gyro " + Math.round(hz) + " Hz" + (learned ? " · learned" : " · learning") : "no gyro";
+      this.boot = this.base + " · " + f + " · " + g;
+      if (this.last) this.last.boot = this.boot;
     }
     begin(mode, action, now3) {
       this.last = {
@@ -1017,7 +1027,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.36.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.37.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -1087,6 +1097,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   function detectorReady(ms, w, h) {
     receipt.ready(document.documentElement.dataset.detector, ms, w, h);
     stage("ready");
+  }
+  function cameraMotion(fps, hz, learned) {
+    receipt.motion(fps, hz, learned);
+    render();
   }
   function measured(box, w, h) {
     receipt.target(box.w * w / W, box.h * h / H, box.w / W);
@@ -2472,6 +2486,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     }
     async function start() {
       if (stream) return stop2();
+      const motion = scanner2.motion?.();
       const id = ++token, started = performance.now();
       delete document.documentElement.dataset.detector;
       stage("opening");
@@ -2485,8 +2500,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           video: {
             facingMode: { ideal: "environment" },
             width: { ideal: 1920 },
+            // v0.37: ask for 60 frames a second (the frame guard checks every frame); the phone
+            // picks what it can do at this size, and the scan details show the measured rate.
             height: { ideal: 1440 },
-            frameRate: { ideal: 24, max: 30 }
+            frameRate: { ideal: 60, max: 60 }
           },
           audio: false
         });
@@ -2546,8 +2563,14 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   function frameClock(video, start) {
     const callbacks = typeof video.requestVideoFrameCallback === "function";
     let media = video.currentTime, movedAt = start, paintedAt = start, count2 = null;
+    const shown = [];
     return {
+      get fps() {
+        return shown.length > 10 ? Math.round((shown.length - 1) * 1e3 / (shown.at(-1) - shown[0])) : 0;
+      },
       presented(at2, metadata) {
+        shown.push(at2);
+        while (shown.length && at2 - shown[0] > 1e3) shown.shift();
         const next = metadata?.presentedFrames;
         if (Number.isFinite(next)) {
           if (count2 !== null && next <= count2) return;
@@ -2676,6 +2699,114 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     "Volkswagen",
     "Volvo"
   ];
+
+  // src/app/gyro.mjs
+  var KEEP_MS2 = 1e3;
+  var MIN_SAMPLES = 25;
+  var MIN_R2 = 0.6;
+  var MIN_TURN = 0.15;
+  function createGyro(target = globalThis) {
+    let samples = [], listening = false, events = 0, firstEvent = 0;
+    const fit = [newFit(), newFit()];
+    function onMotion(e) {
+      const r = e.rotationRate;
+      if (!r || !Number.isFinite(r.beta) || !Number.isFinite(r.gamma)) return;
+      const at2 = e.timeStamp || performance.now();
+      if (!events++) firstEvent = at2;
+      samples.push({ at: at2, a: r.alpha || 0, b: r.beta, g: r.gamma });
+      while (samples.length && at2 - samples[0].at > KEEP_MS2) samples.shift();
+    }
+    return {
+      // iOS asks once, and only from a tap: call this from the Start Camera tap.
+      async start() {
+        if (listening) return true;
+        try {
+          const D = target.DeviceMotionEvent;
+          if (typeof D?.requestPermission === "function" && await D.requestPermission() !== "granted") return false;
+          target.addEventListener?.("devicemotion", onMotion);
+          listening = true;
+        } catch {
+          return false;
+        }
+        return listening;
+      },
+      stop() {
+        target.removeEventListener?.("devicemotion", onMotion);
+        listening = false;
+        samples = [];
+      },
+      // Rotation (degrees about each device axis) between two times, or null without data.
+      turn(from, to) {
+        return integrate(samples, from, to);
+      },
+      // Predicted {dx, dy} in preview pixels for a turn, or null until the fit has proven itself.
+      hint(turn) {
+        if (!turn) return null;
+        const dx = predict(fit[0], turn), dy = predict(fit[1], turn);
+        return dx === null || dy === null ? null : { dx, dy };
+      },
+      // The guard found the car moved by (dx, dy) during this turn.
+      learn(turn, dx, dy) {
+        if (!turn || Math.hypot(turn[0], turn[1], turn[2]) < MIN_TURN) return;
+        add(fit[0], turn, dx);
+        add(fit[1], turn, dy);
+      },
+      reset() {
+        fit[0] = newFit();
+        fit[1] = newFit();
+      },
+      get rate() {
+        return events > 1 ? Math.round(events / ((samples.at(-1)?.at - firstEvent) / 1e3 || 1)) : 0;
+      },
+      get learned() {
+        return predict(fit[0], [0, 0, 0]) !== null && predict(fit[1], [0, 0, 0]) !== null;
+      }
+    };
+  }
+  function integrate(samples, from, to) {
+    if (!(to > from) || samples.length < 2 || samples[0].at > from || samples.at(-1).at < to - 50) return null;
+    const out = [0, 0, 0];
+    for (let i = 1; i < samples.length; i++) {
+      const a = samples[i - 1], b = samples[i];
+      const lo = Math.max(from, a.at), hi = Math.min(to, b.at);
+      if (hi <= lo) continue;
+      const s = (hi - lo) / 1e3;
+      out[0] += a.a * s;
+      out[1] += a.b * s;
+      out[2] += a.g * s;
+    }
+    return out;
+  }
+  var FORGET = 0.985;
+  function newFit() {
+    return { n: 0, xx: [[0, 0, 0], [0, 0, 0], [0, 0, 0]], xy: [0, 0, 0], yy: 0, k: null, r2: 0 };
+  }
+  function add(f, x, y) {
+    for (let i = 0; i < 3; i++) {
+      for (let j = 0; j < 3; j++) f.xx[i][j] = f.xx[i][j] * FORGET + x[i] * x[j];
+      f.xy[i] = f.xy[i] * FORGET + x[i] * y;
+    }
+    f.yy = f.yy * FORGET + y * y;
+    f.n++;
+    f.k = solve(f.xx, f.xy);
+    if (!f.k) {
+      f.r2 = 0;
+      return;
+    }
+    const explained = f.k[0] * f.xy[0] + f.k[1] * f.xy[1] + f.k[2] * f.xy[2];
+    f.r2 = f.yy > 1e-9 ? explained / f.yy : 0;
+  }
+  function predict(f, x) {
+    if (f.n < MIN_SAMPLES || !f.k || f.r2 < MIN_R2) return null;
+    return f.k[0] * x[0] + f.k[1] * x[1] + f.k[2] * x[2];
+  }
+  function solve(A, b) {
+    const m = A.map((row, i) => row.map((v, j) => v + (i === j ? 1e-3 : 0)));
+    const det = (M) => M[0][0] * (M[1][1] * M[2][2] - M[1][2] * M[2][1]) - M[0][1] * (M[1][0] * M[2][2] - M[1][2] * M[2][0]) + M[0][2] * (M[1][0] * M[2][1] - M[1][1] * M[2][0]);
+    const d = det(m);
+    if (Math.abs(d) < 1e-9) return null;
+    return [0, 1, 2].map((c) => det(m.map((row, i) => row.map((v, j) => j === c ? b[i] : v))) / d);
+  }
 
   // src/app/track-loss.mjs
   function trackLoss(reason, boxes) {
@@ -3850,15 +3981,23 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     return now3 - lock.latest.at > LOCK_TTL_MS || lock.paused && now3 > lock.until;
   }
   var atEdge = (b) => b.x <= 1.5 || b.y <= 1.5 || b.x + b.w >= W - 1.5 || b.y + b.h >= H - 1.5;
-  function verifyFrame(lock, frame, now3, media) {
+  function verifyFrame(lock, frame, now3, media, hint = null) {
     if (!frame || expired(lock, now3)) return { reason: "stale" };
     if (!lock.template) return checkLive(lock, frame, now3);
-    const result = verifyCore(lock, frame, now3, media);
+    const result = verifyCore(lock, frame, now3, media, hint);
     if (result.lock || result.reason !== "changed" || lock.paused || !atEdge(lock.latest.box)) return result;
     return { lock, held: true };
   }
-  function verifyCore(lock, frame, now3, media) {
-    const { box, score } = register(frame, lock.overlay, lock.template);
+  function hinted(frame, lock, hint) {
+    const plain = register(frame, lock.overlay, lock.template);
+    if (!hint || Math.hypot(hint.dx, hint.dy) < 1) return plain;
+    const o = lock.overlay, moved = { ...o, x: o.x + hint.dx, y: o.y + hint.dy };
+    if (moved.x + 0.07 * o.w < 0 || moved.y + 0.09 * o.h < 0 || moved.x + 0.93 * o.w > W || moved.y + 0.91 * o.h > H) return plain;
+    const alt = register(frame, moved, lock.template);
+    return alt.score > plain.score + 0.01 ? alt : plain;
+  }
+  function verifyCore(lock, frame, now3, media, hint) {
+    const { box, score } = hinted(frame, lock, hint);
     if (overlap(box, lock.latest.box) < 0.47 || (lock.paused || lock.restoring) && score < GAP_MATCH)
       return { reason: "changed" };
     if (score < MIN_MATCH) {
@@ -3944,12 +4083,12 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   // src/app/fingerprint-assets.mjs
   var ort = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
   var rev = "757d59c9c6870a76a4b0306f05f5061bca15c39f";
-  var PRINT_BUNDLE = ort + "ort.webgpu.bundle.min.mjs";
-  var PRINT_WASM = ort + "ort-wasm-simd-threaded.asyncify.wasm";
+  var PRINT_BUNDLE = ort + "ort.wasm.bundle.min.mjs";
+  var PRINT_WASM = ort + "ort-wasm-simd-threaded.wasm";
   var PRINT_MODEL = `https://huggingface.co/Xenova/mobileclip_s0/resolve/${rev}/onnx/vision_model_fp16.onnx`;
   var PRINT_FILES = /* @__PURE__ */ new Map([
-    [PRINT_BUNDLE, "c90275ffcd0e74e8929f527840ce9339399bfd45f11a74887e4b81a893907b70"],
-    [PRINT_WASM, "ca319e9539cd0f1e291cf56074760121eaf39650f5dbf84b6e52c07f4b2944ec"],
+    [PRINT_BUNDLE, "51bd7168175767324ab0acfcfc4ca94a096a3826e3ebac9ccc4f195eb865f8dd"],
+    [PRINT_WASM, "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d"],
     [PRINT_MODEL, "22b1d36ecc6837e8205aee05003440a25e1c1ee0c7e2945dbb9dd597211c59dc"]
   ]);
 
@@ -3998,7 +4137,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           ort2.env.wasm.numThreads = 1;
           ort2.env.wasm.proxy = false;
           ort2.env.wasm.wasmPaths = { wasm: data.wasm };
-          session = await ort2.InferenceSession.create(new Uint8Array(data.model), { executionProviders: ["webgpu"] });
+          session = await ort2.InferenceSession.create(new Uint8Array(data.model), { executionProviders: ["wasm"] });
           await session.run({ pixel_values: new ort2.Tensor("float32", new Float32Array(3 * 256 * 256), [1, 3, 256, 256]) });
           self.postMessage({ kind: "ready" });
         } else if (data.kind === "embed") {
@@ -4018,10 +4157,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       }
     };
   }
-  function createFingerprints({ storage = globalThis.localStorage, gpu = globalThis.navigator?.gpu, needF16 = true, timeoutMs: TIMEOUT_MS = 2500, enabled = () => true, onState = () => {
+  function createFingerprints({ storage = globalThis.localStorage, timeoutMs: TIMEOUT_MS = 2500, enabled = () => true, onState = () => {
   }, model: modelFile = [PRINT_MODEL, PRINT_FILES.get(PRINT_MODEL)] } = {}) {
     const files = new Map([...PRINT_FILES, modelFile]);
-    let state = "idle", worker = null, urls = [], key2 = 0, slow = 0, controller = null, reason = "";
+    let state = "idle", worker = null, urls = [], key2 = 0, slow = 0, controller = null, reason = "", lastMs = 0;
     const waiting = /* @__PURE__ */ new Map();
     const read2 = () => {
       try {
@@ -4054,18 +4193,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     };
     async function start() {
       if (state !== "idle" || !enabled()) return;
-      if (!gpu || read2().startsWith("off")) {
-        set("off", read2() === "off:crash" ? "the page reloaded while it loaded" : !gpu ? "no WebGPU" : read2().slice(4));
-        return;
-      }
-      set("checking");
-      let adapter = null;
-      try {
-        adapter = await gpu.requestAdapter();
-      } catch {
-      }
-      if (!adapter || needF16 && !adapter.features?.has?.("shader-f16")) {
-        set("off", "this graphics chip can't run it");
+      if (read2().startsWith("off")) {
+        set("off", read2() === "off:crash" ? "the page reloaded while it loaded" : read2().slice(4));
         return;
       }
       set("loading");
@@ -4109,8 +4238,17 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         stop2();
       }
     }
+    let busy = false;
     async function embed(source, boxes) {
-      if (state !== "ready" || !source || !boxes.length) return null;
+      if (state !== "ready" || !source || !boxes.length || busy) return null;
+      busy = true;
+      try {
+        return await embedNow(source, boxes);
+      } finally {
+        busy = false;
+      }
+    }
+    async function embedNow(source, boxes) {
       const count2 = boxes.length, plane = SIZE2 * SIZE2, pixels2 = new Float32Array(count2 * 3 * plane);
       const square = document.createElement("canvas");
       square.width = square.height = SIZE2;
@@ -4127,6 +4265,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       });
       const id = ++key2;
       const started = performance.now();
+      lastMs = 0;
       const result = await new Promise((done) => {
         const timer = setTimeout(() => {
           waiting.delete(id);
@@ -4143,6 +4282,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         return null;
       }
       slow = 0;
+      lastMs = Math.round(performance.now() - started);
       return result;
     }
     function allow() {
@@ -4153,6 +4293,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       return state;
     }, get reason() {
       return reason;
+    }, get ms() {
+      return lastMs;
     }, close: () => stop2("idle") };
   }
 
@@ -4178,7 +4320,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   var bigEnough = (box) => Math.min(box.w, box.h) >= MIN_SIDE;
 
   // src/app/roster.mjs
-  var KEEP_MS2 = 1500;
+  var KEEP_MS3 = 1500;
   var MATCH = 0.2;
   var SAME = 0.5;
   var SMOOTH = 0.6;
@@ -4194,7 +4336,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     t.at = at2;
   }
   function step(roster, boxes, at2) {
-    const live = roster.tracks.filter((t) => at2 - t.at <= KEEP_MS2 && at2 >= t.at);
+    const live = roster.tracks.filter((t) => at2 - t.at <= KEEP_MS3 && at2 >= t.at);
     const guesses = live.map((t) => shift2(t.box, t.vx * (at2 - t.at), t.vy * (at2 - t.at)));
     const ids = boxes.map(() => null), pairs = [];
     boxes.forEach((b, i) => {
@@ -4321,7 +4463,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   }
 
   // src/app/garage.mjs
-  var KEEP_MS3 = 15 * 60 * 1e3;
+  var KEEP_MS4 = 15 * 60 * 1e3;
   var MAX = 150;
   var LOG_KEY = "car-hud-log";
   var remember = () => document.getElementById("remember-cars")?.checked !== false;
@@ -4743,7 +4885,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           e.car = car;
           e.at = performance.now();
         }
-        const twin = car && cars.find((o) => o !== e && o.car && performance.now() - o.at < KEEP_MS3 && o.car.make === car.make && (o.car.model === car.model || related(o.car, car)) && samePrint(o.print, e.print));
+        const twin = car && cars.find((o) => o !== e && o.car && performance.now() - o.at < KEEP_MS4 && o.car.make === car.make && (o.car.model === car.model || related(o.car, car)) && samePrint(o.print, e.print));
         if (twin) {
           e.car = merge(twin.car, car);
           e.views = (twin.views || 1) + 1;
@@ -4763,7 +4905,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       // v0.19: "a moment ago" also needs the car in about the same place on screen, and
       // Live mode (strict = true) skips it: there you move car to car within seconds.
       find(look, print = null, t = performance.now(), { box = null, strict = false } = {}) {
-        const live = cars.filter((e) => t - e.at < KEEP_MS3 && (e.pending || e.car));
+        const live = cars.filter((e) => t - e.at < KEEP_MS4 && (e.pending || e.car));
         const near = (e) => !box || !e.box || Math.abs(e.box.x + e.box.w / 2 - box.x - box.w / 2) < 0.25 * Math.max(e.box.w, box.w) && Math.abs(e.box.y + e.box.h / 2 - box.y - box.h / 2) < 0.25 * Math.max(e.box.h, box.h);
         const recent = strict ? [] : live.filter((e) => t - e.seen < RECENT_MS && near(e) && samePrint(e.print, print) && similar(e.look, look)).sort((a, b) => printParts(a.print, print).color - printParts(b.print, print).color);
         if (recent.length) return { entry: recent[0], recent: true };
@@ -4773,7 +4915,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       // v0.19 floating name tags: strict match only (colour, outline and appearance),
       // and only when exactly one scanned car fits. Returns a short label or null.
       recognize(look, print, t = performance.now()) {
-        const hits = cars.filter((e) => e.car && t - e.at < KEEP_MS3 && samePrint(e.print, print, true) && similar(e.look, look, true));
+        const hits = cars.filter((e) => e.car && t - e.at < KEEP_MS4 && samePrint(e.print, print, true) && similar(e.look, look, true));
         if (hits.length !== 1) return null;
         const c = hits[0].car;
         return { name: labelFor(c), tier: rarity(c) };
@@ -4945,7 +5087,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         status(evidenceState(active.car) === "visual" ? "Visual match supported by your checks. VIN unverified." : "Visual suggestion only.");
       }
     });
-    const printWords = { idle: "", checking: "Checking the graphics chip…", loading: "Downloading (about 52 MB)…", ready: "On.", off: "Off" };
+    const PRINTS_AFTER_MS = 3e3;
+    let modelAt = Infinity;
+    const printWords = { idle: "", loading: "Downloading (about 38 MB, once)…", ready: "On.", off: "Off" };
     const prints = createFingerprints({
       enabled: () => el("prints")?.checked === true,
       onState: (s, why) => text("prints-state", printWords[s] + (s === "off" && why ? `: ${why}.` : ""))
@@ -4959,7 +5103,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       else prints.close();
     });
     try {
-      if (el("prints")) el("prints").checked = localStorage.getItem("car-hud-prints-on") === "on";
+      if (el("prints")) el("prints").checked = localStorage.getItem("car-hud-prints-on") !== "off";
     } catch {
     }
     async function printCheck(subject, source, box, boxes) {
@@ -4969,6 +5113,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       return vectors ? samePrintCar(subject.prints, vectors[0], vectors.slice(1)) : null;
     }
     let roster = createRoster();
+    const gyro = createGyro();
+    let motionShownAt = 0;
     const garage = createGarage({ onResolved(e) {
       if (!active || active.memo !== e || active.car || active.searching || active.waiting) return;
       if (e.car) {
@@ -5100,6 +5246,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     }
     function presented(metadata) {
       frames?.presented(now2(), metadata);
+      if (now2() - motionShownAt > 2e3) {
+        motionShownAt = now2();
+        cameraMotion(frames?.fps, gyro.rate, gyro.learned);
+      }
       guard();
       if (waitingForPicture) {
         waitingForPicture = false;
@@ -5120,7 +5270,13 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       if (!active || active.searching) return;
       try {
         const frame = sample(video);
-        const checked = verifyFrame(active.lock, frame, t, video.currentTime);
+        const turn = gyro.turn(active.guardAt ?? t - 34, t), before = active.lock.overlay;
+        const checked = verifyFrame(active.lock, frame, t, video.currentTime, gyro.hint(turn));
+        active.guardAt = t;
+        if (checked.lock?.overlay && before) {
+          const a = center(before), b = center(checked.lock.overlay);
+          gyro.learn(turn, b.x - a.x, b.y - a.y);
+        }
         const restoring = active.waiting && checked.lock && !checked.lock.paused;
         if (!checked.lock && !strict && checked.reason !== "stale") {
           active.badSince ??= t;
@@ -5270,7 +5426,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           subject.badSince = null;
           subject.lock = next.lock;
           garage.seen(subject.memo, subject.lock.latest.box);
-          prints.start();
+          if (now2() - modelAt >= PRINTS_AFTER_MS) prints.start();
           if (!subject.prints && !subject.printing && prints.state === "ready" && bigEnough(next.lock.latest.box)) {
             subject.printing = true;
             prints.embed(source, [next.lock.latest.box]).then((v) => {
@@ -5445,6 +5601,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     }
     function begin(detector) {
       model = detector;
+      modelAt = now2();
       frames = frameClock(video, now2());
       status(mode?.origin ? "Live ID ready. Tap inside one car." : mode?.demo ? "Tap a car for a simulated label." : "Local tracking ready. Tap the car to track. Use ID setup for a name.");
       void track(++session);
@@ -5453,6 +5610,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       clearTimeout(timer);
       waitingForPicture = false;
       model = null;
+      modelAt = Infinity;
       frames = null;
       scout = null;
       picker.clear();
@@ -5811,11 +5969,14 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       },
       // A tag's boxes and stored looks are at the old zoom, so a zoom change starts fresh.
       zoomed(z) {
+        gyro.reset();
         release(`Zoom ${z}×. Tap one car to lock it.`, true);
       },
+      motion: () => gyro.start(),
       // v0.36: turning the phone changes the view's shape; every box and stored look is from the old one.
       reoriented(wide2) {
         roster = createRoster();
+        gyro.reset();
         release(`${wide2 ? "Wide" : "Tall"} view. Tap one car to lock it.`, true);
       },
       setVinReader(fn) {
