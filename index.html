@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-BHHQHH2eLIfQ0itWZw1xxho9a6JWBLbANexUysWO+zs=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.38.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-zuWnFUch1G6hsZu2PErCzXt5uRFSLo/GZda1IB4ymlI=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.39.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -449,7 +449,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.38.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.39.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -538,7 +538,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     <p>After an unsure answer, one extra scan is taken when you move to a new angle of the same car, while more than 4 scans remain.</p>
     <p>Lot mode: a locked car is matched against Kuehn's used inventory photos; the tag names the stock number when sure, or the model with a ? when two cars look alike. Needs car fingerprints. <span id="lot-state">Loads when fingerprints turn on.</span></p>
     <label class="option"><input id="prints" type="checkbox" autocomplete="off"> Car fingerprints</label>
-    <p>Keeps the lock on the right car when it looks away and back. Downloads about 38 MB once, a few seconds after the first lock, so Wi‑Fi helps. Runs on the processor, leaving the graphics chip to the detector. If the page ever reloads while it loads, it turns itself off. <span id="prints-state"></span></p>
+    <p>Keeps the lock on the right car when it looks away and back. Downloads about 51 MB once, a few seconds after the first lock, so Wi‑Fi helps. Runs on the processor, leaving the graphics chip to the detector. If the page ever reloads while it loads, it turns itself off. <span id="prints-state"></span></p>
     <label class="option">Second opinion <select id="second-ai" autocomplete="off">
       <option value="off">Off</option>
       <option value="scout">Llama 4 Scout</option>
@@ -588,7 +588,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.38.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.39.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -1032,7 +1032,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.38.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.39.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -1068,13 +1068,13 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     element("clear-report").addEventListener("click", clearReceipt);
     element("copy-report").addEventListener("click", async () => {
       const content = receipt.lines().join("\n");
-      const rev2 = revision;
+      const rev = revision;
       if (!content) return;
       try {
         await navigator.clipboard.writeText(content);
-        if (rev2 === revision) element("copy-note").textContent = "Copied scan details.";
+        if (rev === revision) element("copy-note").textContent = "Copied scan details.";
       } catch {
-        if (rev2 !== revision) return;
+        if (rev !== revision) return;
         const box = element("manual-copy");
         box.value = content;
         box.hidden = false;
@@ -2814,12 +2814,13 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   }
 
   // src/app/lot.mjs
-  var LOT_EVERY_MS = 1200;
-  var CAR_MIN = 0.82;
-  var CAR_LEAD = 0.05;
+  var LOT_EVERY_MS = 600;
+  var LOT_EMBED = "lot_embeds:dual_s0_w16";
+  var CAR_MIN = 0.4;
+  var CAR_LEAD = 0.06;
   var CAR_VOTES = 4;
-  var MODEL_MIN = 0.76;
-  var MODEL_LEAD = 0.02;
+  var MODEL_MIN = 0.3;
+  var MODEL_LEAD = 0.08;
   var MODEL_VOTES = 3;
   var NEAREST = 200;
   function half(h) {
@@ -2829,6 +2830,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   function decodePack(meta, bytes) {
     const raw = new Uint16Array(bytes), n2 = meta.idx.length, dim = meta.dim;
     if (raw.length !== n2 * dim || !meta.cars?.length) throw Error("Bad lot pack");
+    if (meta.embed && meta.embed !== LOT_EMBED) throw Error("Lot pack made with another fingerprint model");
     const vecs = new Float32Array(raw.length);
     for (let i = 0; i < raw.length; i++) vecs[i] = half(raw[i]);
     return { ...meta, vecs, n: n2 };
@@ -4178,14 +4180,13 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 
   // src/app/fingerprint-assets.mjs
   var ort = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
-  var rev = "757d59c9c6870a76a4b0306f05f5061bca15c39f";
   var PRINT_BUNDLE = ort + "ort.wasm.bundle.min.mjs";
   var PRINT_WASM = ort + "ort-wasm-simd-threaded.wasm";
-  var PRINT_MODEL = `https://huggingface.co/Xenova/mobileclip_s0/resolve/${rev}/onnx/vision_model_fp16.onnx`;
+  var PRINT_MODEL = new URL("models/dual_s0_w16.onnx", globalThis.location?.href ?? "https://localhost/").href;
   var PRINT_FILES = /* @__PURE__ */ new Map([
     [PRINT_BUNDLE, "51bd7168175767324ab0acfcfc4ca94a096a3826e3ebac9ccc4f195eb865f8dd"],
     [PRINT_WASM, "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d"],
-    [PRINT_MODEL, "22b1d36ecc6837e8205aee05003440a25e1c1ee0c7e2945dbb9dd597211c59dc"]
+    [PRINT_MODEL, "5e919e23402c6e5263ca1fab76277654e814c5b154ab206b12c372f8e94e74ab"]
   ]);
 
   // src/app/fingerprint.mjs
@@ -4238,15 +4239,14 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           self.postMessage({ kind: "ready" });
         } else if (data.kind === "embed") {
           const out = await session.run({ pixel_values: new ort2.Tensor("float32", data.pixels, [data.count, 3, 256, 256]) });
-          const all = out.image_embeds.data, vectors = [];
-          for (let i = 0; i < data.count; i++) {
+          const unit = (all) => Array.from({ length: data.count }, (_, i) => {
             const v = all.slice(i * 512, (i + 1) * 512);
             let n2 = 0;
             for (const x of v) n2 += x * x;
             n2 = Math.sqrt(n2) || 1;
-            vectors.push(Float32Array.from(v, (x) => x / n2));
-          }
-          self.postMessage({ kind: "vectors", id: data.id, vectors });
+            return Float32Array.from(v, (x) => x / n2);
+          });
+          self.postMessage({ kind: "vectors", id: data.id, vectors: unit(out.image_embeds.data), lots: out.lot_embeds ? unit(out.lot_embeds.data) : null });
         }
       } catch (e) {
         self.postMessage({ kind: "error", id: data?.id, message: String(e?.message || e).slice(0, 200) });
@@ -4320,7 +4320,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           const done = waiting.get(data?.id);
           if (!done) return;
           waiting.delete(data.id);
-          done(data.kind === "vectors" ? data.vectors : null);
+          done(data.kind === "vectors" ? Object.assign(data.vectors, { lot: data.lots }) : null);
         };
         worker.onerror = () => {
           write("off:error");
@@ -5185,7 +5185,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     });
     const PRINTS_AFTER_MS = 3e3;
     let modelAt = Infinity;
-    const printWords = { idle: "", loading: "Downloading (about 38 MB, once)…", ready: "On.", off: "Off" };
+    const printWords = { idle: "", loading: "Downloading (about 51 MB, once)…", ready: "On.", off: "Off" };
     const prints = createFingerprints({
       enabled: () => el("prints")?.checked === true,
       onState: (s, why) => {
@@ -5548,8 +5548,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
             subject.lotAsking = true;
             prints.embed(source, [next.lock.latest.box]).then((v) => {
               subject.lotAsking = false;
-              if (!v || subject !== active) return;
-              (subject.lot ||= createVote(lot)).add(matchCars(lot, v[0]));
+              if (!v?.lot?.[0] || subject !== active) return;
+              (subject.lot ||= createVote(lot)).add(matchCars(lot, v.lot[0]));
               showLot(subject);
             });
           }
