@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-wxp5LfJ24RSYX/rCdx0Thnpao8NIhgHMCoWZ5QK0bQg=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.43.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-F3IKeJoeFq1Xebk7OMKLsxhpKSofRUaQQT73hwb984g=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.44.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -449,7 +449,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.43.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.44.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -588,7 +588,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.43.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.44.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -1032,7 +1032,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.43.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.44.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -4255,6 +4255,142 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     } };
   }
 
+  // src/app/mot.mjs
+  var DEFAULTS = { HIGH: 0.5, LOW: 0.32, MATCH_IOU: 0.2, LOW_IOU: 0.3, MAX_AGE_MS: 1200, CONFIRM: 2, A: 0.65, B: 0.25, VETO_IOU: 0.5, CMC: true, AREA_MIN: 0.7, ASPECT: 0.3, A_CARRY: 0.5, COAST_STRICT_MS: 150 };
+  var median = (v) => {
+    const s = [...v].sort((a, b) => a - b);
+    return s.length ? s[s.length >> 1] : 0;
+  };
+  function iou(a, b) {
+    const x0 = Math.max(a.x, b.x), y0 = Math.max(a.y, b.y), x1 = Math.min(a.x + a.w, b.x + b.w), y1 = Math.min(a.y + a.h, b.y + b.h);
+    const i = Math.max(0, x1 - x0) * Math.max(0, y1 - y0);
+    return i / (a.w * a.h + b.w * b.h - i || 1);
+  }
+  function createMot(options = {}) {
+    const o = { ...DEFAULTS, ...options };
+    let tracks = [], nextId = 1;
+    const predict2 = (t, at2) => {
+      const dt = Math.max(0, Math.min(0.5, (at2 - t.at) / 1e3));
+      const w = Math.max(4, t.w + t.vw * dt), h = Math.max(4, t.h + t.vh * dt);
+      return { x: t.cx + t.vx * dt - w / 2, y: t.cy + t.vy * dt - h / 2, w, h };
+    };
+    const update = (t, box, at2) => {
+      const p = predict2(t, at2), dt = Math.max(1e-3, (at2 - t.at) / 1e3);
+      const m = { cx: box.x + box.w / 2, cy: box.y + box.h / 2, w: box.w, h: box.h };
+      const pc = { cx: p.x + p.w / 2, cy: p.y + p.h / 2, w: p.w, h: p.h };
+      for (const [k, v] of [["cx", "vx"], ["cy", "vy"], ["w", "vw"], ["h", "vh"]]) {
+        if (t.hits === 1) {
+          t[v] = (m[k] - t[k]) / dt;
+          t[k] = m[k];
+          continue;
+        }
+        const r = m[k] - pc[k];
+        t[k] = pc[k] + o.A * r;
+        t[v] += o.B * r / dt;
+      }
+      t.gap = at2 - t.seen;
+      t.at = at2;
+      t.seen = at2;
+      t.hits++;
+      t.box = box;
+      t.misses = 0;
+      if (t.hits >= o.CONFIRM) t.confirmed = true;
+    };
+    function match(list, dets, minIou, same) {
+      const pairs = [];
+      for (const t of list) {
+        const p = predict2(t, dets.at);
+        for (const d of dets.boxes) {
+          const v = iou(p, d);
+          if (v < minIou) continue;
+          const coast = dets.at - t.seen;
+          if (coast > o.COAST_STRICT_MS && (v < 0.5 || same && same(t.id, d) !== true)) continue;
+          const area2 = d.w * d.h / (p.w * p.h), aspect = Math.abs(Math.log(d.w / d.h / (p.w / p.h)));
+          if (area2 < o.AREA_MIN || area2 > 1 / o.AREA_MIN || aspect > o.ASPECT) continue;
+          pairs.push([v, t, d]);
+        }
+      }
+      pairs.sort((a, b) => b[0] - a[0]);
+      const usedT = /* @__PURE__ */ new Set(), usedD = /* @__PURE__ */ new Set(), out = [];
+      for (const [v, t, d] of pairs) {
+        if (usedT.has(t) || usedD.has(d)) continue;
+        if (v < o.VETO_IOU && same && same(t.id, d) === false) continue;
+        usedT.add(t);
+        usedD.add(d);
+        out.push([t, d]);
+      }
+      return out;
+    }
+    return {
+      get tracks() {
+        return tracks;
+      },
+      // One detector pass captured at time `at` (ms). Returns the tracks matched in this pass.
+      step(boxes, at2, same) {
+        const cars = boxes.filter((b) => b.kind !== "person");
+        const high = cars.filter((b) => (b.score ?? 1) >= o.HIGH), low = cars.filter((b) => (b.score ?? 1) < o.HIGH && (b.score ?? 1) >= o.LOW);
+        let first = match(tracks, { boxes: high, at: at2 }, o.MATCH_IOU, same);
+        if (o.CMC && first.length) {
+          const dx = median(first.map(([t, d]) => d.x + d.w / 2 - (predict2(t, at2).x + predict2(t, at2).w / 2)));
+          const dy = median(first.map(([t, d]) => d.y + d.h / 2 - (predict2(t, at2).y + predict2(t, at2).h / 2)));
+          const rest = tracks.filter((t) => !first.some(([u]) => u === t)), free = high.filter((d) => !first.some(([, e]) => e === d));
+          const moved = rest.map((t) => ({ ...t, cx: t.cx + dx, cy: t.cy + dy, orig: t }));
+          const again = match(moved, { boxes: free, at: at2 }, o.MATCH_IOU, same).map(([t, d]) => [t.orig, d]);
+          first = [...first, ...again];
+        }
+        for (const [t, d] of first) update(t, d, at2);
+        const left = tracks.filter((t) => !first.some(([u]) => u === t));
+        const second = match(left.filter((t) => t.confirmed), { boxes: low, at: at2 }, o.LOW_IOU, same);
+        for (const [t, d] of second) update(t, d, at2);
+        const matched = new Set([...first, ...second].map(([t]) => t));
+        for (const t of tracks) if (!matched.has(t)) t.misses = (t.misses || 0) + 1;
+        tracks = tracks.filter((t) => matched.has(t) || t.confirmed && at2 - t.seen <= o.MAX_AGE_MS);
+        const usedD = new Set([...first, ...second].map(([, d]) => d));
+        for (const d of high) if (!usedD.has(d)) {
+          const t = { id: nextId++, cx: d.x + d.w / 2, cy: d.y + d.h / 2, w: d.w, h: d.h, vx: 0, vy: 0, vw: 0, vh: 0, at: at2, seen: at2, born: at2, hits: 1, box: d, confirmed: o.CONFIRM <= 1 };
+          tracks.push(t);
+        }
+        return tracks.filter((t) => matched.has(t));
+      },
+      // v0.44 merge: the frame-by-frame pixel check followed this car to `box` at time `at` while
+      // the detector missed it. Feed that in as a softer measurement (gain A_CARRY): the track
+      // follows image evidence instead of its prediction, and stays alive while the evidence lasts.
+      carry(id, box, at2) {
+        const t = tracks.find((t2) => t2.id === id);
+        if (!t || at2 <= t.at) return false;
+        const A = o.A;
+        o.A = o.A_CARRY;
+        const hits = t.hits, last = t.box;
+        update(t, box, at2);
+        o.A = A;
+        t.hits = hits;
+        t.box = last;
+        t.carried = (t.carried || 0) + 1;
+        return true;
+      },
+      // The person tapped this box: start a confirmed track on it even if the detector was unsure
+      // (a tap is the person's choice; a low score only stops boxes from starting tracks by themselves).
+      adopt(box, at2) {
+        const old = tracks.find((t2) => t2.box === box);
+        if (old) {
+          old.confirmed = true;
+          return old;
+        }
+        const t = { id: nextId++, cx: box.x + box.w / 2, cy: box.y + box.h / 2, w: box.w, h: box.h, vx: 0, vy: 0, vw: 0, vh: 0, at: at2, seen: at2, born: at2, hits: 1, box, confirmed: true };
+        tracks.push(t);
+        return t;
+      },
+      // Where a track is at time `at`: the predicted box, for drawing between passes.
+      boxOf(id, at2) {
+        const t = tracks.find((t2) => t2.id === id);
+        return t ? predict2(t, at2) : null;
+      },
+      get(id) {
+        return tracks.find((t) => t.id === id) || null;
+      }
+    };
+  }
+
   // src/app/fingerprint-assets.mjs
   var ort = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
   var PRINT_BUNDLE = ort + "ort.wasm.bundle.min.mjs";
@@ -5175,6 +5311,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   var now2 = () => performance.now();
   var SEARCH_MS = 4e3;
   var STALL_RELEASE_MS = 1e3;
+  var MOT_LOCK = true;
+  var TAP_MIN = 0.45;
   var BLIP_MS = 250;
   var MISS_PASSES = 5;
   var recoverable = /* @__PURE__ */ new Set(["geometry", "unmatched", "ambiguous", "changed", "empty", "weak", "small", "edge", "flat", "stale", "pan"]);
@@ -5304,7 +5442,11 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       const vectors = await prints.embed(source, [box, ...rest]);
       return vectors ? samePrintCar(subject.prints, vectors[0], vectors.slice(1)) : null;
     }
-    let roster = createRoster();
+    let roster = createRoster(), mot = createMot(), motPrints = /* @__PURE__ */ new Map();
+    const motReset = () => {
+      mot = createMot();
+      motPrints = /* @__PURE__ */ new Map();
+    };
     const gyro = createGyro();
     let motionShownAt = 0;
     const garage = createGarage({ onResolved(e) {
@@ -5362,6 +5504,18 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       status(message + " No frame sent.", { fade: true });
       historyEntry("No frame sent", message);
     }
+    function motTrackOf(subject, boxes, at2) {
+      if (subject.motId != null) return mot.get(subject.motId);
+      const b = subject.lock.latest.box;
+      let t = mot.tracks.filter((x) => x.seen === at2).map((x) => [iou(x.box, b), x]).filter(([v]) => v > 0.5).sort((p, q) => q[0] - p[0])[0]?.[1];
+      if (!t) {
+        const raw = boxes.filter((x) => x.kind !== "person" && (x.score ?? 1) >= TAP_MIN).map((x) => [iou(x, b), x]).filter(([v]) => v > 0.5).sort((p, q) => q[0] - p[0])[0]?.[1];
+        if (raw) t = mot.adopt(raw, at2);
+      }
+      if (!t) return void 0;
+      subject.motId = t.id;
+      return t;
+    }
     function lose(subject, reason, checkMs) {
       if (!subject || subject !== active) return;
       if (reason === "stale" && subject.missReason) {
@@ -5374,6 +5528,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         return;
       }
       subject.searching = { since: now2(), reason, checkMs, box: subject.lock.latest.box };
+      subject.motId = null;
       buzz("lost");
       card.clear();
       displayIdentity(null, "Finding it again…");
@@ -5551,6 +5706,20 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         }
         const frame = sample(source);
         const ids = step(roster, boxes, at2);
+        if (MOT_LOCK) {
+          const looks = /* @__PURE__ */ new Map(), printOf = (b) => {
+            if (!looks.has(b)) looks.set(b, carPrint(frame, b) || null);
+            return looks.get(b);
+          };
+          const matched = mot.step(boxes.filter((b) => b.kind !== "person"), at2, (id2, b) => {
+            const p = motPrints.get(id2), q = printOf(b);
+            return !p || !q ? null : samePrint(p, q);
+          });
+          for (const t of matched) {
+            const p = printOf(t.box);
+            if (p) motPrints.set(t.id, p);
+          }
+        }
         if (subject?.searching) {
           if (subject.searching.checking) return;
           const found = reacquire(subject, frame, boxes, at2, ids);
@@ -5572,7 +5741,15 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           } else if (found?.other || now2() - subject.searching.since > (liveMode && (subject.car || subject.remembered) ? 1500 : SEARCH_MS)) lose(subject, subject.searching.reason);
         } else if (subject) {
           const finished = now2();
-          const next = updateTrack(subject.lock, frame, boxes, at2, finished, capture, subject.lastMediaTime);
+          const tk = MOT_LOCK ? motTrackOf(subject, boxes, at2) : void 0;
+          let next = updateTrack(subject.lock, frame, boxes, at2, finished, capture, subject.lastMediaTime);
+          if (tk && tk.seen !== at2 && !next.ignored && (!next.lock || next.lock.paused) && ["empty", "weak", "small", "geometry", "unmatched"].includes(trackLoss(next.reason || "empty", boxes)) && subject.badSince == null && at2 - subject.lock.latest.at < LOCK_TTL_MS) {
+            subject.missed = (subject.missed || 0) + 1;
+            subject.missReason = trackLoss(next.reason || "empty", boxes);
+            subject.missCheck = finished - at2;
+            guard();
+            return;
+          }
           if (next.ignored) return;
           const missed = next.lock ? next.lock.paused : ["empty", "weak", "small"].includes(next.reason);
           if (missed && subject.badSince == null && (subject.missed || 0) < MISS_PASSES && at2 - subject.lock.latest.at < LOCK_TTL_MS) {
@@ -6180,12 +6357,14 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       // A tag's boxes and stored looks are at the old zoom, so a zoom change starts fresh.
       zoomed(z) {
         gyro.reset();
+        motReset();
         release(`Zoom ${z}×. Tap one car to lock it.`, true);
       },
       motion: () => gyro.start(),
       // v0.36: turning the phone changes the view's shape; every box and stored look is from the old one.
       reoriented(wide2) {
         roster = createRoster();
+        motReset();
         gyro.reset();
         release(`${wide2 ? "Wide" : "Tall"} view. Tap one car to lock it.`, true);
       },
