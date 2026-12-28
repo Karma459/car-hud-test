@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-6hsUvOR/32JbVl0V0WeqBfD4SRJooiwT09n3uyU30AI=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.49.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Gwfb4Y28SyDgGnNvoFCEK9Tuxn2NMjsjSwRIUdm4IHU=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.50.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -449,7 +449,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.49.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.50.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -588,7 +588,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.49.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.50.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -1035,7 +1035,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.49.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.50.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -2907,7 +2907,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     let data = car ? evidenceLabel(car) : "Local lock";
     if (car?.years) data = car.source === "vin" || car.fixed ? year : year + (car.source === "camera" && car.ai ? " · " + car.ai : "");
     if (car?.tell_apart && label2.includes(" or ")) data = (car.years ? yearText(car.years) + "? · " : "") + "check the " + car.tell_apart;
-    if (car?.source === "camera" && car.second && !car.fixed) data = (car.years ? year + " · " : "") + (car.second.agree ? "2 AIs agree" : car.second.ai + " says " + car.second.make + " " + car.second.model);
+    if (car?.source === "camera" && car.second && !car.fixed) data = (car.years ? year + " · " : "") + (car.second.agree ? "2 AIs agree" : car.settled ? "Fingerprints back this over " + (car.second.ai ? car.second.ai + "'s " : "") + car.second.make + " " + car.second.model : car.second.ai + " says " + car.second.make + " " + car.second.model);
     el("tag").dataset.split = car?.source === "camera" && car.second && !car.second.agree ? "true" : "false";
     el("tag").dataset.kind = evidenceState(car);
     el("quick-id").disabled = false;
@@ -3538,6 +3538,13 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       get votes() {
         return votes;
       },
+      // v0.50: the pack's mean score for a make/model's best generation (null: unknown or no votes).
+      score(make, model) {
+        if (!votes) return null;
+        let own = -Infinity;
+        for (let g = 0; g < n2; g++) if (sameModel2(make, model, world.gens[g])) own = Math.max(own, sum[g] / votes);
+        return own > -Infinity ? own : null;
+      },
       // True while the pack knows this make/model and clearly prefers another one.
       disagrees(make, model, d = WORLD_CHECK) {
         if (!votes) return false;
@@ -3585,6 +3592,32 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     const g = v.gen;
     return `≈ ${g.years ? g.years.replace("-", "–") + " " : ""}${g.make} ${g.model}${g.generation && !g.generation.startsWith("_") ? " (" + g.generation + ")" : ""}${v.level === "guess" ? " ?" : ""}`;
   }
+  var TIE_LEAD = 0.06;
+  var TIE_VOTES = 2;
+  function settleByPrints(car, world, d = TIE_LEAD) {
+    const s = car?.second;
+    if (!s || s.agree || car.settled || !world || world.votes < TIE_VOTES) return car;
+    const a = world.score(car.make, car.model), b = world.score(s.make, s.model);
+    if (a == null || b == null || b - a < d) return car;
+    const years = Number.isInteger(s.year_from) && Number.isInteger(s.year_to) ? { year_from: s.year_from, year_to: s.year_to } : null;
+    return {
+      ...car,
+      make: s.make,
+      model: s.model,
+      years,
+      best_year: null,
+      trim: null,
+      generation: null,
+      details: {},
+      value: null,
+      lookalike: null,
+      tell_apart: null,
+      badge: false,
+      ai: s.ai,
+      second: { ai: car.ai, make: car.make, model: car.model, agree: false, ...car.years ? { year_from: car.years.year_from, year_to: car.years.year_to } : {} },
+      settled: "prints"
+    };
+  }
 
   // src/app/track-loss.mjs
   function trackLoss(reason, boxes) {
@@ -3606,7 +3639,66 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     return "Lost the selected car. " + hint;
   }
 
+  // src/app/color.mjs
+  function bodyColor(frame, box, w = W, h = H) {
+    let n2 = 0, sat = 0;
+    const vals = [], hues = new Float32Array(6);
+    for (let j = 0; j < 12; j++) for (let i = 0; i < 16; i++) {
+      const x = clamp(Math.floor(box.x + box.w * (0.12 + 0.76 * (i + 0.5) / 16)), 0, w - 1);
+      const y = clamp(Math.floor(box.y + box.h * (0.35 + 0.4 * (j + 0.5) / 12)), 0, h - 1);
+      const k = 4 * (y * w + x), r = frame[k] / 255, g = frame[k + 1] / 255, b = frame[k + 2] / 255;
+      const max = Math.max(r, g, b), min = Math.min(r, g, b), s = max > 0 ? (max - min) / max : 0;
+      vals.push(max);
+      n2++;
+      if (s > 0.35 && max > 0.2) {
+        sat++;
+        const hue = max === min ? 0 : max === r ? ((g - b) / (max - min) + 6) % 6 : max === g ? (b - r) / (max - min) + 2 : (r - g) / (max - min) + 4;
+        hues[Math.round(hue) % 6]++;
+      }
+    }
+    vals.sort((a, b) => a - b);
+    const v = vals[vals.length >> 1], share = sat / n2;
+    const cls = share >= 0.3 ? ["red", "yellow", "green", "teal", "blue", "purple"][hues.indexOf(Math.max(...hues))] : v < 0.28 ? "black" : v > 0.72 ? "white" : "gray";
+    return { cls, share, v };
+  }
+  var family = (name) => {
+    const c = String(name || "").toLowerCase();
+    if (/red|maroon|burgundy|ruby|garnet|cherry/.test(c)) return "red";
+    if (/orange|copper|gold|yellow|bronze|tan|beige|champagne/.test(c)) return /tan|beige|champagne/.test(c) ? "neutral" : "yellow";
+    if (/green|olive/.test(c)) return "green";
+    if (/blue|navy|teal/.test(c)) return "blue";
+    if (/purple|violet/.test(c)) return "purple";
+    if (/black|ebony|onyx/.test(c)) return "black";
+    if (/white|pearl|ivory|snow/.test(c)) return "white";
+    if (/gray|grey|silver|graphite|charcoal|steel|granite|gunmetal|magnetic/.test(c)) return "gray";
+    if (/brown/.test(c)) return "brown";
+    return null;
+  };
+  var CHROMATIC = /* @__PURE__ */ new Set(["red", "yellow", "green", "blue", "purple", "teal"]);
+  function colorClash(inventory, seen, detail = "") {
+    const f = family(inventory), cls = seen?.cls ?? seen, share = seen?.share ?? 0;
+    if (!f || !cls || f === "neutral" || f === "brown") return false;
+    const s = cls === "teal" ? "blue" : cls;
+    const near = (a, b) => a === "red" && (b === "yellow" || b === "purple") || a === "yellow" && b === "red" || a === "blue" && b === "purple" || a === "green" && b === "yellow";
+    if (CHROMATIC.has(f) && CHROMATIC.has(s)) return f !== s && !near(f, s);
+    if (CHROMATIC.has(s)) return f === "black" || f === "white" || f === "gray";
+    if (CHROMATIC.has(f)) return ["red", "yellow", "green"].includes(f) && share < 0.06 && !/dark|maroon|burgundy|deep|black/i.test(inventory + " " + detail);
+    return f === "black" && s === "white" || f === "white" && s === "black";
+  }
+  var NEAR = (a, b) => a === b || [a, b].sort().join() in { "red,yellow": 1, "purple,red": 1, "blue,purple": 1, "green,yellow": 1, "blue,teal": 1, "green,teal": 1 };
+  function colorShift(a, b) {
+    if (!a || !b || a.cls === "teal" || b.cls === "teal") return false;
+    const ca = CHROMATIC.has(a.cls), cb = CHROMATIC.has(b.cls);
+    if (ca && cb) return a.share >= 0.45 && b.share >= 0.45 && !NEAR(a.cls, b.cls);
+    if (ca !== cb) {
+      const [c, n2] = ca ? [a, b] : [b, a];
+      return c.share >= 0.5 && n2.share < 0.08;
+    }
+    return false;
+  }
+
   // src/app/continuity.mjs
+  var COLOR_GUARD = globalThis.__hudColorGuard ?? true;
   var MAX_AGE_MS = 580;
   var LOCK_TTL_MS = 900;
   var SCENE_LIMIT = 38;
@@ -3674,7 +3766,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     if (!chosen?.box) return { reason: chosen?.reason || "empty" };
     const look = signature(frame, chosen.box);
     if (!(look.contrast >= 6)) return { reason: "flat" };
-    return { ...chosen, at: at2, look, print: carPrint(frame, chosen.box), scene: scene(frame) };
+    return { ...chosen, at: at2, look, print: carPrint(frame, chosen.box), scene: scene(frame), color: bodyColor(frame, chosen.box) };
   }
   var PX = 12;
   var PY = 10;
@@ -3745,6 +3837,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     if (residual(old.scene, observation.scene) > SCENE_LIMIT) return { reason: "changed" };
     if (!knownLook(lock, observation.look) && !similar(old.look, observation.look))
       return { reason: "changed", why: "look", observation };
+    if (COLOR_GUARD && colorShift(old.color, observation.color)) return { reason: "changed", why: "color" };
     return { lock: adopt(lock, observation, capturedAt) };
   }
   function learnView(lock, look) {
@@ -4812,7 +4905,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       now3
     );
   }
-  function updateTrack(lock, frame, boxes, capturedAt, now3, capture = lock, media) {
+  function updateTrack(lock, frame, boxes, capturedAt, now3, capture = lock, media, motBox = null) {
     if (capturedAt <= lock.latest.at || lock.paused && capturedAt <= lock.missedAt) return { ignored: true };
     if (!frame || now3 < capturedAt || now3 - capturedAt > MAX_AGE_MS) return { reason: "stale" };
     const crossed = now3 - lock.latest.at > LOCK_TTL_MS;
@@ -4827,6 +4920,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     let result = advance(lock, frame, boxes, capturedAt, now3);
     if (result.reason === "empty" && !crossed && !lock.paused && capture.latest === lock.latest)
       result = scaleContinuation(capture, frame, boxes, capturedAt, now3) || measuredScale(capture, frame, boxes, capturedAt, now3, media) || result;
+    if (result.reason === "empty" && motBox && !crossed && !lock.paused && capture.latest === lock.latest && boxes.some((b) => b.kind !== "person" && overlap(b, motBox) > 0.9))
+      result = advance({ ...capture, latest: { ...capture.latest, box: motBox } }, frame, boxes, capturedAt, now3) || result;
     if (!result.lock) return result;
     if (!crossed && lock.template && capture.overlay && capture.overlay !== capture.latest.box) {
       const guard = followBox(capture.overlay, boxes);
@@ -5014,53 +5109,6 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     return { same: lead >= LEAD && score >= FLOOR, different: lead <= -LEAD || score < FLOOR, score, lead };
   }
   var bigEnough = (box) => Math.min(box.w, box.h) >= MIN_SIDE;
-
-  // src/app/color.mjs
-  function bodyColor(frame, box, w = W, h = H) {
-    let n2 = 0, sat = 0;
-    const vals = [], hues = new Float32Array(6);
-    for (let j = 0; j < 12; j++) for (let i = 0; i < 16; i++) {
-      const x = clamp(Math.floor(box.x + box.w * (0.12 + 0.76 * (i + 0.5) / 16)), 0, w - 1);
-      const y = clamp(Math.floor(box.y + box.h * (0.35 + 0.4 * (j + 0.5) / 12)), 0, h - 1);
-      const k = 4 * (y * w + x), r = frame[k] / 255, g = frame[k + 1] / 255, b = frame[k + 2] / 255;
-      const max = Math.max(r, g, b), min = Math.min(r, g, b), s = max > 0 ? (max - min) / max : 0;
-      vals.push(max);
-      n2++;
-      if (s > 0.35 && max > 0.2) {
-        sat++;
-        const hue = max === min ? 0 : max === r ? ((g - b) / (max - min) + 6) % 6 : max === g ? (b - r) / (max - min) + 2 : (r - g) / (max - min) + 4;
-        hues[Math.round(hue) % 6]++;
-      }
-    }
-    vals.sort((a, b) => a - b);
-    const v = vals[vals.length >> 1], share = sat / n2;
-    const cls = share >= 0.3 ? ["red", "yellow", "green", "teal", "blue", "purple"][hues.indexOf(Math.max(...hues))] : v < 0.28 ? "black" : v > 0.72 ? "white" : "gray";
-    return { cls, share, v };
-  }
-  var family = (name) => {
-    const c = String(name || "").toLowerCase();
-    if (/red|maroon|burgundy|ruby|garnet|cherry/.test(c)) return "red";
-    if (/orange|copper|gold|yellow|bronze|tan|beige|champagne/.test(c)) return /tan|beige|champagne/.test(c) ? "neutral" : "yellow";
-    if (/green|olive/.test(c)) return "green";
-    if (/blue|navy|teal/.test(c)) return "blue";
-    if (/purple|violet/.test(c)) return "purple";
-    if (/black|ebony|onyx/.test(c)) return "black";
-    if (/white|pearl|ivory|snow/.test(c)) return "white";
-    if (/gray|grey|silver|graphite|charcoal|steel|granite|gunmetal|magnetic/.test(c)) return "gray";
-    if (/brown/.test(c)) return "brown";
-    return null;
-  };
-  var CHROMATIC = /* @__PURE__ */ new Set(["red", "yellow", "green", "blue", "purple", "teal"]);
-  function colorClash(inventory, seen, detail = "") {
-    const f = family(inventory), cls = seen?.cls ?? seen, share = seen?.share ?? 0;
-    if (!f || !cls || f === "neutral" || f === "brown") return false;
-    const s = cls === "teal" ? "blue" : cls;
-    const near = (a, b) => a === "red" && (b === "yellow" || b === "purple") || a === "yellow" && b === "red" || a === "blue" && b === "purple" || a === "green" && b === "yellow";
-    if (CHROMATIC.has(f) && CHROMATIC.has(s)) return f !== s && !near(f, s);
-    if (CHROMATIC.has(s)) return f === "black" || f === "white" || f === "gray";
-    if (CHROMATIC.has(f)) return ["red", "yellow", "green"].includes(f) && share < 0.06 && !/dark|maroon|burgundy|deep|black/i.test(inventory + " " + detail);
-    return f === "black" && s === "white" || f === "white" && s === "black";
-  }
 
   // src/app/roster.mjs
   var KEEP_MS3 = 1500;
@@ -6531,7 +6579,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       card.refresh();
     }
     function applyResult(result, second, elapsed) {
-      const car = cameraEvidence(second?.car, result);
+      const car = settleByPrints(cameraEvidence(second?.car, result), active?.world);
       const note = [
         "Visual guess.",
         "One cropped frame.",
@@ -6687,6 +6735,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           return;
         }
         let match = !second && !fresh && el("remember-cars").checked && garage.find(obs.look, obs.print, void 0, { box: obs.box, strict: liveMode });
+        if (match?.entry?.fp && prints.state === "ready" && !bigEnough(obs.box)) match = null;
         if (match?.entry?.fp && prints.state === "ready" && bigEnough(obs.box)) {
           const v = await prints.embed(source, [obs.box]);
           if (!valid()) return;
