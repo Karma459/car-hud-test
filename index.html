@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-rd4Zj0ubxTKCdyfbDhAt6HckUdGZG8LV7bSHYlUGPN0=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.47.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-km5/+eAF3J29kfJolAIZ2ARyS+iP9yAuuwWqAa5p2Ug=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.48.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -449,7 +449,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.47.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.48.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -588,7 +588,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.47.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.48.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -1035,7 +1035,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.47.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.48.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -3563,6 +3563,16 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       }
     };
   }
+  var shortYears = (y) => {
+    const m = String(y || "").match(/(\d{4})\D+(\d{4})/);
+    return m ? `'${m[1].slice(2)}–'${m[2].slice(2)} ` : "";
+  };
+  function tagText(lotV, worldV) {
+    if (lotV?.level === "car") return `#${lotV.car.stock} ${lotV.car.model}`;
+    if (lotV?.level === "model") return `${lotV.model} ?`;
+    if (worldV?.level === "sure" || worldV?.level === "guess") return `≈ ${shortYears(worldV.gen.years)}${worldV.gen.model}${worldV.level === "guess" ? " ?" : ""}`;
+    return null;
+  }
   function worldText(v) {
     if (v.level !== "sure" && v.level !== "guess") return "";
     const g = v.gen;
@@ -5683,6 +5693,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   var STALL_RELEASE_MS = 1e3;
   var MOT_LOCK = true;
   var TAP_MIN = 0.45;
+  var TAGS = true;
+  var TAG_EVERY_MS = 450;
+  var TAGS_AFTER_MS = 6e3;
+  var TAG_MAX_VOTES = 8;
   var BLIP_MS = 250;
   var MISS_PASSES = 5;
   var recoverable = /* @__PURE__ */ new Set(["geometry", "unmatched", "ambiguous", "changed", "empty", "weak", "small", "edge", "flat", "stale", "pan"]);
@@ -5812,10 +5826,23 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       const vectors = await prints.embed(source, [box, ...rest]);
       return vectors ? samePrintCar(subject.prints, vectors[0], vectors.slice(1)) : null;
     }
-    let roster = createRoster(), mot = createMot(), motPrints = /* @__PURE__ */ new Map();
+    let roster = createRoster(), mot = createMot(), motPrints = /* @__PURE__ */ new Map(), carTags = /* @__PURE__ */ new Map(), tagAsking = false, tagAt = -Infinity, lastIds = [];
     const motReset = () => {
       mot = createMot();
       motPrints = /* @__PURE__ */ new Map();
+      carTags = /* @__PURE__ */ new Map();
+      lastIds = [];
+    };
+    const tagOf = (b) => {
+      let best = null, v = 0.5;
+      for (const { box, id } of lastIds) {
+        const o = iou(box, b);
+        if (o > v && carTags.get(id)?.text) {
+          v = o;
+          best = { name: carTags.get(id).text, tier: "seen" };
+        }
+      }
+      return best;
     };
     const gyro = createGyro();
     let motionShownAt = 0;
@@ -6061,7 +6088,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         let boxes = await detect(model, source, sameSampling, live);
         if (!live() || !boxes) return;
         scout = { boxes, at: now2() };
-        const names2 = nameTags(boxes, at2, source);
+        let names2 = nameTags(boxes, at2, source);
+        if (TAGS && carTags.size) names2 = boxes.map((b, i) => names2?.[i] || (b.kind === "person" ? null : tagOf(b)));
         picker.render(boxes, subject ? subject.searching ? subject.searching.box : subject.lock.overlay : null, names2);
         if (detailed && canFocus(boxes, true, now2() - at2)) {
           const prior = capture.latest.box;
@@ -6088,6 +6116,34 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           for (const t of matched) {
             const p = printOf(t.box);
             if (p) motPrints.set(t.id, p);
+          }
+          lastIds = boxes.map((b, i) => ({ box: b, id: ids[i] }));
+          if (TAGS) {
+            if (!subject && prints.state !== "ready" && now2() - modelAt >= TAGS_AFTER_MS && boxes.some((b) => b.kind !== "person" && bigEnough(b))) prints.start();
+            const t0 = now2();
+            for (const [id2, st] of carTags) if (t0 - (st.seen ?? 0) > 3e3) carTags.delete(id2);
+            for (const { box, id: id2 } of lastIds) if (id2 != null && carTags.has(id2)) carTags.get(id2).seen = t0;
+            if ((lot || world) && prints.state === "ready" && !tagAsking && t0 - tagAt >= TAG_EVERY_MS && !picker.touching && !(subject && (subject.lotAsking || subject.printing || !subject.prints))) {
+              const mine = subject && !subject.searching ? subject.lock.latest.box : null;
+              const next = lastIds.filter(({ box, id: id2 }) => id2 != null && box.kind !== "person" && bigEnough(box) && !(mine && iou(box, mine) > 0.5) && (carTags.get(id2)?.n ?? 0) < TAG_MAX_VOTES).sort((p, q) => (carTags.get(p.id)?.at ?? -1) - (carTags.get(q.id)?.at ?? -1))[0];
+              if (next) {
+                const st = carTags.get(next.id) || { seen: t0 };
+                st.at = t0;
+                carTags.set(next.id, st);
+                tagAsking = true;
+                tagAt = t0;
+                prints.embed(source, [next.box]).then((v) => {
+                  tagAsking = false;
+                  if (!v?.lot?.[0] || !carTags.has(next.id)) return;
+                  if (lot) (st.lot ||= createVote(lot)).add(matchCars(lot, v.lot[0]));
+                  if (world) (st.world ||= createWorldVote(world)).add(v.lot[0]);
+                  st.n = (st.n || 0) + 1;
+                  st.text = tagText(st.lot?.verdict(), st.world?.verdict());
+                }, () => {
+                  tagAsking = false;
+                });
+              }
+            }
           }
         }
         if (subject?.searching) {
