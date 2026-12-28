@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-P3vA0as8kq4HetxWcnks3Bac9XTanfOALD6R+WfCHKo=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Car HUD detector check · 0.46.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-LawIn110qbUoGRR+38I0kL+mlykOg85vEleg7+WqH3c=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Car HUD detector check · 0.47.0-lab.1</title>
 <style>body{font:16px -apple-system,system-ui,sans-serif;background:#0c1014;color:#e9fbff;padding:20px}button{font-size:18px;padding:12px 18px;border-radius:10px}pre{white-space:pre-wrap;font-size:15px}</style>
 </head><body><h1>Detector check</h1><p>Runs the real car detector once under the app's security policy. No camera.</p>
 <button id="go" type="button">Run check</button><pre id="out"></pre><script>
@@ -579,19 +579,75 @@
   // src/app/detector.mjs
   var YOLOX_KEY = "car-hud-yolox";
   var YOLOX_LIMIT_MS = 75;
+  var yoloxAsked = () => {
+    try {
+      return new URLSearchParams(globalThis.location?.search || "").has("yolox");
+    } catch {
+      return false;
+    }
+  };
   function yoloxStart(storage = globalThis.localStorage) {
     try {
+      if (!yoloxAsked()) return false;
       const prior = String(storage?.getItem(YOLOX_KEY) || "");
-      if (prior.startsWith("off")) return false;
-      if (prior === "loading") {
+      if (prior === "loading" || prior.startsWith("running")) {
         storage.setItem(YOLOX_KEY, "off:crash");
         return false;
       }
+      if (prior.startsWith("off") && !new URLSearchParams(location.search).has("retry")) return false;
       storage?.setItem(YOLOX_KEY, "loading");
       return true;
     } catch {
       return false;
     }
+  }
+  function yoloxRunning(note) {
+    yoloxMark("running " + note);
+    const done = () => {
+      if (String(localStorage.getItem(YOLOX_KEY) || "").startsWith("running")) yoloxMark("ok " + note);
+    };
+    addEventListener("pagehide", done);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) done();
+      else yoloxMark("running " + note);
+    });
+  }
+  function watched(yolox) {
+    let current = yolox, swap = null;
+    const times = [];
+    return {
+      background: true,
+      get backend() {
+        return current.backend;
+      },
+      get closed() {
+        return !swap && current.closed;
+      },
+      dispose() {
+        current.dispose();
+      },
+      async detect(canvas2, ...rest) {
+        if (swap) {
+          current = await swap;
+          swap = null;
+        }
+        const t = performance.now(), result = await current.detect(canvas2, ...rest);
+        if (current === yolox) {
+          times.push(performance.now() - t);
+          if (times.length > 5) times.shift();
+          if (times.filter((ms) => ms > (globalThis.__hudYoloxLive ?? 250)).length >= 3) {
+            const mid = [...times].sort((a, b) => a - b)[2];
+            yoloxMark(`off:slow-live ${yolox.ep} ${Math.round(mid)} ms`);
+            yolox.dispose();
+            swap = startDetectorWorker().then((m) => {
+              document.documentElement.dataset.detector = backend = "worker-" + m.backend;
+              return m;
+            });
+          }
+        }
+        return result;
+      }
+    };
   }
   function yoloxMark(value, storage = globalThis.localStorage) {
     try {
@@ -664,9 +720,9 @@
             model2.dispose();
             yoloxMark(`off:slow ${model2.ep} ${model2.warmMs} ms`);
           } else {
-            yoloxMark(`ok ${model2.ep} ${model2.warmMs} ms`);
+            yoloxRunning(`${model2.ep} ${model2.warmMs} ms`);
             document.documentElement.dataset.detector = backend = `worker-yolox-${model2.ep}`;
-            return model2;
+            return watched(model2);
           }
         } catch (error) {
           yoloxMark(error.message === "Detector integrity check failed" ? "off:integrity" : "off:error");

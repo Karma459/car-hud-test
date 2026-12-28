@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-kvnMO9WFY2hWTdGBPblZjM74RVhYoWseGNRjW+3jdx0=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.46.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-rd4Zj0ubxTKCdyfbDhAt6HckUdGZG8LV7bSHYlUGPN0=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.47.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -449,7 +449,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.46.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.47.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -588,7 +588,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.46.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.47.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -1035,7 +1035,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.46.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.47.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -2006,19 +2006,75 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   // src/app/detector.mjs
   var YOLOX_KEY = "car-hud-yolox";
   var YOLOX_LIMIT_MS = 75;
+  var yoloxAsked = () => {
+    try {
+      return new URLSearchParams(globalThis.location?.search || "").has("yolox");
+    } catch {
+      return false;
+    }
+  };
   function yoloxStart(storage = globalThis.localStorage) {
     try {
+      if (!yoloxAsked()) return false;
       const prior = String(storage?.getItem(YOLOX_KEY) || "");
-      if (prior.startsWith("off")) return false;
-      if (prior === "loading") {
+      if (prior === "loading" || prior.startsWith("running")) {
         storage.setItem(YOLOX_KEY, "off:crash");
         return false;
       }
+      if (prior.startsWith("off") && !new URLSearchParams(location.search).has("retry")) return false;
       storage?.setItem(YOLOX_KEY, "loading");
       return true;
     } catch {
       return false;
     }
+  }
+  function yoloxRunning(note) {
+    yoloxMark("running " + note);
+    const done = () => {
+      if (String(localStorage.getItem(YOLOX_KEY) || "").startsWith("running")) yoloxMark("ok " + note);
+    };
+    addEventListener("pagehide", done);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) done();
+      else yoloxMark("running " + note);
+    });
+  }
+  function watched(yolox) {
+    let current = yolox, swap = null;
+    const times = [];
+    return {
+      background: true,
+      get backend() {
+        return current.backend;
+      },
+      get closed() {
+        return !swap && current.closed;
+      },
+      dispose() {
+        current.dispose();
+      },
+      async detect(canvas2, ...rest) {
+        if (swap) {
+          current = await swap;
+          swap = null;
+        }
+        const t = performance.now(), result = await current.detect(canvas2, ...rest);
+        if (current === yolox) {
+          times.push(performance.now() - t);
+          if (times.length > 5) times.shift();
+          if (times.filter((ms) => ms > (globalThis.__hudYoloxLive ?? 250)).length >= 3) {
+            const mid = [...times].sort((a, b) => a - b)[2];
+            yoloxMark(`off:slow-live ${yolox.ep} ${Math.round(mid)} ms`);
+            yolox.dispose();
+            swap = startDetectorWorker().then((m) => {
+              document.documentElement.dataset.detector = backend = "worker-" + m.backend;
+              return m;
+            });
+          }
+        }
+        return result;
+      }
+    };
   }
   function yoloxMark(value, storage = globalThis.localStorage) {
     try {
@@ -2091,9 +2147,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
             model2.dispose();
             yoloxMark(`off:slow ${model2.ep} ${model2.warmMs} ms`);
           } else {
-            yoloxMark(`ok ${model2.ep} ${model2.warmMs} ms`);
+            yoloxRunning(`${model2.ep} ${model2.warmMs} ms`);
             document.documentElement.dataset.detector = backend = `worker-yolox-${model2.ep}`;
-            return model2;
+            return watched(model2);
           }
         } catch (error) {
           yoloxMark(error.message === "Detector integrity check failed" ? "off:integrity" : "off:error");
