@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-vflANM5LsqmqhDt3C2EzrIRM+/HDZbO2tXeP+CJS+y4=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.42.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-wxp5LfJ24RSYX/rCdx0Thnpao8NIhgHMCoWZ5QK0bQg=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.43.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -449,7 +449,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.42.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.43.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -588,7 +588,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.42.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.43.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -1032,7 +1032,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.42.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.43.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -2923,7 +2923,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       if (meta.bin && await sha256(bytes) !== meta.bin) return null;
       if (meta.embed !== LOT_EMBED) return null;
       const raw = new Uint16Array(bytes);
-      if (raw.length !== meta.gens.length * meta.dim) return null;
+      const owner = meta.owner ? Int32Array.from(meta.owner) : Int32Array.from(meta.gens, (_, i) => i);
+      if (raw.length !== owner.length * meta.dim || owner.some((g) => g < 0 || g >= meta.gens.length)) return null;
+      meta.owner = owner;
       const vecs = new Float32Array(raw.length);
       for (let i = 0; i < raw.length; i++) vecs[i] = half(raw[i]);
       return { ...meta, vecs };
@@ -2932,16 +2934,19 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     }
   }
   function createWorldVote(world) {
-    const n2 = world.gens.length, dim = world.dim, sum = new Float64Array(n2);
+    const n2 = world.gens.length, dim = world.dim, sum = new Float64Array(n2), best = new Float64Array(n2);
+    const owner = world.owner || Int32Array.from(world.gens, (_, i) => i), m = owner.length;
     let votes = 0;
     return {
       add(vec) {
-        for (let g = 0; g < n2; g++) {
+        best.fill(-Infinity);
+        for (let p = 0; p < m; p++) {
           let d = 0;
-          const o = g * dim;
+          const o = p * dim;
           for (let k = 0; k < dim; k++) d += world.vecs[o + k] * vec[k];
-          sum[g] += d;
+          if (d > best[owner[p]]) best[owner[p]] = d;
         }
+        for (let g = 0; g < n2; g++) sum[g] += best[g];
         votes++;
       },
       get votes() {
@@ -5169,6 +5174,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   };
   var now2 = () => performance.now();
   var SEARCH_MS = 4e3;
+  var STALL_RELEASE_MS = 1e3;
   var BLIP_MS = 250;
   var MISS_PASSES = 5;
   var recoverable = /* @__PURE__ */ new Set(["geometry", "unmatched", "ambiguous", "changed", "empty", "weak", "small", "edge", "flat", "stale", "pan"]);
@@ -5444,6 +5450,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         void track(session, true);
       }
     }
+    let staleSince = null;
     function guard(strict = false) {
       if (!model) return;
       const t = now2();
@@ -5452,9 +5459,14 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         return;
       }
       if (!frames?.fresh(t)) {
-        if (active || selected?.posted || armed) interrupted();
+        staleSince ??= t;
+        if (t - staleSince >= STALL_RELEASE_MS && (active || selected?.posted || armed)) {
+          staleSince = null;
+          interrupted();
+        }
         return;
       }
+      staleSince = null;
       if (!active || active.searching) return;
       try {
         const frame = sample(video);
