@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-FnteVAIaA4mco0TMmv5FVRjSUIkARMZMWTDRgjpHsEQ=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.41.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-vflANM5LsqmqhDt3C2EzrIRM+/HDZbO2tXeP+CJS+y4=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.42.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -449,7 +449,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.41.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.42.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -588,7 +588,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.41.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.42.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -1032,7 +1032,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.41.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.42.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -2897,10 +2897,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       }
     };
   }
-  function lotText(v) {
+  function lotText(v, doubt = false) {
     if (v.level === "car") {
       const c = v.car;
-      return `LOT #${c.stock} · ${c.year} ${c.make} ${c.model}${c.trim ? " " + c.trim : ""}`;
+      return `LOT #${c.stock} · ${c.year} ${c.make} ${c.model}${c.trim ? " " + c.trim : ""}${doubt ? " ?" : ""}`;
     }
     if (v.level === "model") return `LOT · ${v.model} ? ` + v.candidates.map((c) => `#${c.stock}`).join(" / ");
     return "";
@@ -2910,6 +2910,12 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   var WORLD_GUESS = 0.35;
   var WORLD_GUESS_LEAD = 0.08;
   var WORLD_VOTES = 3;
+  var WORLD_CHECK = 0.05;
+  var norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  function sameModel2(make, model, g) {
+    const a = norm(String(model || "").trim().split(/\s+/)[0]), b = norm(String(g.model || "").trim().split(/\s+/)[0]);
+    return !!a && !!b && norm(make) === norm(g.make) && (a.startsWith(b) || b.startsWith(a));
+  }
   async function loadWorld(base = "lot/", fetchImpl = globalThis.fetch) {
     try {
       const meta = await (await fetchImpl(base + "world.json", { credentials: "omit" })).json();
@@ -2940,6 +2946,17 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       },
       get votes() {
         return votes;
+      },
+      // True while the pack knows this make/model and clearly prefers another one.
+      disagrees(make, model, d = WORLD_CHECK) {
+        if (!votes) return false;
+        let own = -Infinity, other = -Infinity;
+        for (let g = 0; g < n2; g++) {
+          const s = sum[g] / votes;
+          if (sameModel2(make, model, world.gens[g])) own = Math.max(own, s);
+          else other = Math.max(other, s);
+        }
+        return own > -Infinity && other - own >= d;
       },
       verdict() {
         if (votes < WORLD_VOTES) return { level: "none", votes };
@@ -4010,8 +4027,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       mag += values[j] * values[j];
     }
     if (mag < 6 * 6 * SIZE) return null;
-    const norm = Math.sqrt(mag);
-    for (let j = 0; j < SIZE; j++) values[j] /= norm;
+    const norm2 = Math.sqrt(mag);
+    for (let j = 0; j < SIZE; j++) values[j] /= norm2;
     return values;
   }
   function correlation(frame, box, template, buffer) {
@@ -5254,7 +5271,12 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     });
     let lot = null, world = null, lotLoading = null;
     function showLot(subject) {
-      const line = subject !== active ? "" : subject.lot && lotText(subject.lot.verdict()) || subject.world && worldText(subject.world.verdict()) || "";
+      let line = "";
+      if (subject === active) {
+        const lv = subject.lot?.verdict(), car = lv?.level === "car" ? lv.car : null;
+        const doubt = !!(car && subject.world?.disagrees(car.make, car.model));
+        line = lv && lotText(lv, doubt) || subject.world && worldText(subject.world.verdict()) || "";
+      }
       text("tag-lot", line);
       el("tag-lot").hidden = !line;
     }
