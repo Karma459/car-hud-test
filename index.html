@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-F3IKeJoeFq1Xebk7OMKLsxhpKSofRUaQQT73hwb984g=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.44.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-CkWxfLfPzwFYgrYxWSaq3MzBtrT2zaMMEW4I+AIDzvM=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.45.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -449,7 +449,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.44.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.45.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -588,7 +588,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.44.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.45.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -822,7 +822,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     "worker-webgl": "Background GPU",
     "foreground-webgl": "Foreground WebGL",
     "foreground-wasm": "Foreground WASM",
-    "foreground-cpu": "Foreground CPU"
+    "foreground-cpu": "Foreground CPU",
+    "worker-yolox-webgpu": "YOLOX · GPU",
+    "worker-yolox-wasm": "YOLOX · CPU"
   };
   var modes = { local: "Local only", live: "Live ID enabled", demo: "Simulation", manual: "Manual assignment" };
   var actions = { tap: "Tap", second: "Second view", live: "Live mode" };
@@ -896,8 +898,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       this.startup = "";
       this.last = null;
     }
-    ready(backend2, ms, w, h) {
-      this.base = keyIn(formats, backend2, "Local detector") + " · " + delay(ms) + " ms to ready · " + pixels(w) + "×" + pixels(h);
+    ready(backend2, ms, w, h, yolox = "") {
+      const yx = /^(ok|off)[ :]/.test(yolox) && !String(backend2).includes("yolox") ? " · YOLOX " + yolox.replace(/^off:/, "off, ").slice(0, 40) : String(backend2).includes("yolox") ? " · " + String(yolox).replace(/^ok /, "").slice(0, 30) : "";
+      this.base = keyIn(formats, backend2, "Local detector") + yx + " · " + delay(ms) + " ms to ready · " + pixels(w) + "×" + pixels(h);
       this.boot = this.base;
       this.startup = "ready";
     }
@@ -1032,7 +1035,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.44.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.45.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -1100,7 +1103,12 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     receipt.begin(mode, action, t);
   }
   function detectorReady(ms, w, h) {
-    receipt.ready(document.documentElement.dataset.detector, ms, w, h);
+    let yolox = "";
+    try {
+      yolox = localStorage.getItem("car-hud-yolox") || "";
+    } catch {
+    }
+    receipt.ready(document.documentElement.dataset.detector, ms, w, h, yolox);
     stage("ready");
   }
   function cameraMotion(fps, hz, learned) {
@@ -1571,7 +1579,453 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     }
   }
 
+  // src/app/fingerprint-assets.mjs
+  var ort = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
+  var PRINT_BUNDLE = ort + "ort.wasm.bundle.min.mjs";
+  var PRINT_WASM = ort + "ort-wasm-simd-threaded.wasm";
+  var PRINT_MODEL = new URL("models/dual_v3_w16.onnx", globalThis.location?.href ?? "https://localhost/").href;
+  var PRINT_FILES = /* @__PURE__ */ new Map([
+    [PRINT_BUNDLE, "51bd7168175767324ab0acfcfc4ca94a096a3826e3ebac9ccc4f195eb865f8dd"],
+    [PRINT_WASM, "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d"],
+    [PRINT_MODEL, "2213b1d1579729a4ef1c2ecc102173d4ebb19313892f2d1d9b590bc320a7f4ab"]
+  ]);
+
+  // src/app/fingerprint.mjs
+  var SIZE = 256;
+  var KEY = "car-hud-prints";
+  var LOAD_MS = 9e4;
+  var MAX_SLOW = 3;
+  function cropSquare(box, srcW, srcH) {
+    const sx = srcW / W, sy = srcH / H, m = 0.04;
+    const x0 = Math.max(0, (box.x - box.w * m) * sx), y0 = Math.max(0, (box.y - box.h * m) * sy);
+    const x1 = Math.min(srcW, (box.x + box.w * (1 + m)) * sx), y1 = Math.min(srcH, (box.y + box.h * (1 + m)) * sy);
+    const side = Math.max(1, Math.min(x1 - x0, y1 - y0));
+    return { x: (x0 + x1 - side) / 2, y: (y0 + y1 - side) / 2, side };
+  }
+  function asScript(text2) {
+    const end2 = text2.lastIndexOf("export{");
+    if (end2 < 0) throw Error("Unexpected runtime bundle");
+    const close = text2.indexOf("}", end2);
+    const pairs = text2.slice(end2 + 7, close).split(",").map((p) => p.trim().split(/\s+as\s+/));
+    const wanted = pairs.filter(([, name]) => ["InferenceSession", "Tensor", "env"].includes(name));
+    if (wanted.length !== 3) throw Error("Unexpected runtime bundle");
+    return text2.slice(0, end2) + "const ort={" + wanted.map(([local, name]) => name + ":" + local).join(",") + "};";
+  }
+  async function verified(url, signal, files = PRINT_FILES) {
+    const hash = files.get(url);
+    if (!hash) throw Error("Unrecognized fingerprint file");
+    const response = await fetch(url, { credentials: "omit", mode: "cors", signal, referrerPolicy: "no-referrer" });
+    if (!response.ok) throw Error("Fingerprint file unavailable");
+    const bytes = await response.arrayBuffer();
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    const actual = Array.from(new Uint8Array(digest), (v) => v.toString(16).padStart(2, "0")).join("");
+    if (actual !== hash) throw Error("integrity");
+    return bytes;
+  }
+  function workerMain(ort2) {
+    const open = self.fetch.bind(self);
+    self.fetch = (resource, options) => {
+      const url = typeof resource === "string" ? resource : resource.url;
+      return url.startsWith("blob:") ? open(resource, options) : Promise.reject(Error("No network in the fingerprint worker"));
+    };
+    let session = null;
+    self.onmessage = async ({ data }) => {
+      try {
+        if (data.kind === "init") {
+          ort2.env.wasm.numThreads = 1;
+          ort2.env.wasm.proxy = false;
+          ort2.env.wasm.wasmPaths = { wasm: data.wasm };
+          session = await ort2.InferenceSession.create(new Uint8Array(data.model), { executionProviders: ["wasm"] });
+          await session.run({ pixel_values: new ort2.Tensor("float32", new Float32Array(3 * 256 * 256), [1, 3, 256, 256]) });
+          self.postMessage({ kind: "ready" });
+        } else if (data.kind === "embed") {
+          const out = await session.run({ pixel_values: new ort2.Tensor("float32", data.pixels, [data.count, 3, 256, 256]) });
+          const unit = (all) => Array.from({ length: data.count }, (_, i) => {
+            const v = all.slice(i * 512, (i + 1) * 512);
+            let n2 = 0;
+            for (const x of v) n2 += x * x;
+            n2 = Math.sqrt(n2) || 1;
+            return Float32Array.from(v, (x) => x / n2);
+          });
+          self.postMessage({ kind: "vectors", id: data.id, vectors: unit(out.image_embeds.data), lots: out.lot_embeds ? unit(out.lot_embeds.data) : null });
+        }
+      } catch (e) {
+        self.postMessage({ kind: "error", id: data?.id, message: String(e?.message || e).slice(0, 200) });
+      }
+    };
+  }
+  function createFingerprints({ storage = globalThis.localStorage, timeoutMs: TIMEOUT_MS = 2500, enabled = () => true, onState = () => {
+  }, model: modelFile = [PRINT_MODEL, PRINT_FILES.get(PRINT_MODEL)] } = {}) {
+    const files = new Map([...PRINT_FILES, modelFile]);
+    let state = "idle", worker = null, urls = [], key2 = 0, slow = 0, controller = null, reason = "", lastMs = 0;
+    const waiting = /* @__PURE__ */ new Map();
+    const read2 = () => {
+      try {
+        return storage?.getItem(KEY) || "";
+      } catch {
+        return "";
+      }
+    };
+    const write = (v) => {
+      try {
+        v ? storage?.setItem(KEY, v) : storage?.removeItem(KEY);
+      } catch {
+      }
+    };
+    if (read2().startsWith("loading")) write("off:crash");
+    function stop2(next = "off") {
+      set(next);
+      controller?.abort();
+      worker?.terminate();
+      worker = null;
+      for (const u of urls) URL.revokeObjectURL(u);
+      urls = [];
+      for (const [, w] of waiting) w(null);
+      waiting.clear();
+    }
+    const set = (next, why = "") => {
+      state = next;
+      reason = why || reason;
+      onState(state, reason);
+    };
+    async function start() {
+      if (state !== "idle" || !enabled()) return;
+      if (read2().startsWith("off")) {
+        set("off", read2() === "off:crash" ? "the page reloaded while it loaded" : read2().slice(4));
+        return;
+      }
+      set("loading");
+      write("loading:" + Date.now());
+      controller = new AbortController();
+      try {
+        const signal = controller.signal;
+        const [bundle, wasm2, model] = await Promise.all([verified(PRINT_BUNDLE, signal, files), verified(PRINT_WASM, signal, files), verified(modelFile[0], signal, files)]);
+        const code = asScript(new TextDecoder().decode(bundle));
+        const wasmUrl = URL.createObjectURL(new Blob([wasm2], { type: "application/wasm" }));
+        const workerUrl = URL.createObjectURL(new Blob([code, "\n", workerMain.toString(), "\nworkerMain(ort);\n"], { type: "text/javascript" }));
+        urls = [wasmUrl, workerUrl];
+        worker = new Worker(workerUrl, { type: "module", name: "Car HUD fingerprints" });
+        await new Promise((ok, fail) => {
+          const timer = setTimeout(() => fail(Error("timeout")), LOAD_MS);
+          worker.onmessage = ({ data }) => {
+            clearTimeout(timer);
+            data?.kind === "ready" ? ok() : fail(Error(data?.message || "failed"));
+          };
+          worker.onerror = () => {
+            clearTimeout(timer);
+            fail(Error("worker"));
+          };
+          worker.postMessage({ kind: "init", wasm: wasmUrl, model }, [model]);
+        });
+        worker.onmessage = ({ data }) => {
+          const done = waiting.get(data?.id);
+          if (!done) return;
+          waiting.delete(data.id);
+          done(data.kind === "vectors" ? Object.assign(data.vectors, { lot: data.lots }) : null);
+        };
+        worker.onerror = () => {
+          write("off:error");
+          stop2();
+        };
+        set("ready", "");
+        write("ok");
+      } catch (e) {
+        reason = String(e?.message || e).slice(0, 160);
+        write(e?.message === "integrity" ? "off:integrity" : "");
+        stop2();
+      }
+    }
+    let busy = false;
+    async function embed(source, boxes) {
+      if (state !== "ready" || !source || !boxes.length || busy) return null;
+      busy = true;
+      try {
+        return await embedNow(source, boxes);
+      } finally {
+        busy = false;
+      }
+    }
+    async function embedNow(source, boxes) {
+      const count2 = boxes.length, plane = SIZE * SIZE, pixels2 = new Float32Array(count2 * 3 * plane);
+      const square = document.createElement("canvas");
+      square.width = square.height = SIZE;
+      const g = square.getContext("2d", { willReadFrequently: true });
+      boxes.forEach((box, k) => {
+        const c = cropSquare(box, source.width, source.height);
+        g.drawImage(source, c.x, c.y, c.side, c.side, 0, 0, SIZE, SIZE);
+        const d = g.getImageData(0, 0, SIZE, SIZE).data, base = k * 3 * plane;
+        for (let i = 0; i < plane; i++) {
+          pixels2[base + i] = d[i * 4] / 255;
+          pixels2[base + plane + i] = d[i * 4 + 1] / 255;
+          pixels2[base + 2 * plane + i] = d[i * 4 + 2] / 255;
+        }
+      });
+      const id = ++key2;
+      const started = performance.now();
+      lastMs = 0;
+      const result = await new Promise((done) => {
+        const timer = setTimeout(() => {
+          waiting.delete(id);
+          done(null);
+        }, TIMEOUT_MS);
+        waiting.set(id, (v) => {
+          clearTimeout(timer);
+          done(v);
+        });
+        worker.postMessage({ kind: "embed", id, pixels: pixels2, count: count2 }, [pixels2.buffer]);
+      });
+      if (!result || performance.now() - started > TIMEOUT_MS) {
+        if (++slow >= MAX_SLOW) stop2();
+        return null;
+      }
+      slow = 0;
+      lastMs = Math.round(performance.now() - started);
+      return result;
+    }
+    function allow() {
+      if (read2().startsWith("off")) write("");
+      if (state === "off") set("idle", "");
+    }
+    return { start, embed, allow, get state() {
+      return state;
+    }, get reason() {
+      return reason;
+    }, get ms() {
+      return lastMs;
+    }, close: () => stop2("idle") };
+  }
+
+  // src/app/detector-yolox.mjs
+  var YOLOX_MODEL = new URL("models/yolox_nano.onnx", globalThis.location?.href ?? "https://localhost/").href;
+  var YOLOX_SHA = "c789161ed43c8269fcd4e67c67eeeb4e80c622da2eb296a20bc6007bd18a0b7d";
+  var YOLOX_SIZE = 416;
+  var ORT = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
+  var GPU_BUNDLE = ORT + "ort.webgpu.bundle.min.mjs";
+  var GPU_WASM = ORT + "ort-wasm-simd-threaded.asyncify.wasm";
+  var FILES = /* @__PURE__ */ new Map([
+    [PRINT_BUNDLE, PRINT_FILES.get(PRINT_BUNDLE)],
+    [PRINT_WASM, PRINT_FILES.get(PRINT_WASM)],
+    [YOLOX_MODEL, YOLOX_SHA],
+    [GPU_BUNDLE, "c90275ffcd0e74e8929f527840ce9339399bfd45f11a74887e4b81a893907b70"],
+    [GPU_WASM, "ca319e9539cd0f1e291cf56074760121eaf39650f5dbf84b6e52c07f4b2944ec"]
+  ]);
+  function yoloxBoxes(out, rows, size, scale, minScore = 0.25, keep = 20) {
+    const CLS = { 0: "person", 2: "car", 5: "bus", 7: "truck" }, C = 85, found = [];
+    let row = 0;
+    for (const stride of [8, 16, 32]) {
+      const g = size / stride;
+      for (let gy = 0; gy < g; gy++) for (let gx = 0; gx < g; gx++, row++) {
+        if (row >= rows) break;
+        const o = row * C, obj = out[o + 4];
+        if (obj < minScore) continue;
+        let best = 0, bs = out[o + 5];
+        for (let c = 1; c < 80; c++) if (out[o + 5 + c] > bs) {
+          bs = out[o + 5 + c];
+          best = c;
+        }
+        const score = obj * bs;
+        if (!(best in CLS) || score < minScore) continue;
+        const cx = (out[o] + gx) * stride, cy = (out[o + 1] + gy) * stride, w = Math.exp(out[o + 2]) * stride, h = Math.exp(out[o + 3]) * stride;
+        found.push({ bbox: [(cx - w / 2) / scale, (cy - h / 2) / scale, w / scale, h / scale], class: CLS[best], score });
+      }
+    }
+    const iou2 = (a, b) => {
+      const x0 = Math.max(a[0], b[0]), y0 = Math.max(a[1], b[1]), x1 = Math.min(a[0] + a[2], b[0] + b[2]), y1 = Math.min(a[1] + a[3], b[1] + b[3]);
+      const i = Math.max(0, x1 - x0) * Math.max(0, y1 - y0);
+      return i / (a[2] * a[3] + b[2] * b[3] - i || 1);
+    };
+    found.sort((a, b) => b.score - a.score);
+    const kept = [];
+    for (const d of found) {
+      const person = d.class === "person";
+      if (kept.some((k) => k.class === "person" === person && iou2(k.bbox, d.bbox) > 0.45)) continue;
+      kept.push(d);
+      if (kept.length >= keep) break;
+    }
+    return kept;
+  }
+  function yoloxInput(pixels2, width, height, size, into) {
+    const scale = Math.min(size / width, size / height), nw = Math.round(width * scale), nh = Math.round(height * scale), plane = size * size;
+    into.fill(114);
+    for (let y = 0; y < nh; y++) {
+      const sy = Math.min(height - 1, (y + 0.5) / scale - 0.5), y0 = Math.max(0, Math.floor(sy)), y1 = Math.min(height - 1, y0 + 1), fy = Math.max(0, sy - y0);
+      for (let x = 0; x < nw; x++) {
+        const sx = Math.min(width - 1, (x + 0.5) / scale - 0.5), x0 = Math.max(0, Math.floor(sx)), x1 = Math.min(width - 1, x0 + 1), fx = Math.max(0, sx - x0);
+        const a = (y0 * width + x0) * 4, b = (y0 * width + x1) * 4, c = (y1 * width + x0) * 4, d = (y1 * width + x1) * 4, t = y * size + x;
+        for (let ch = 0; ch < 3; ch++) {
+          const v = (pixels2[a + ch] * (1 - fx) + pixels2[b + ch] * fx) * (1 - fy) + (pixels2[c + ch] * (1 - fx) + pixels2[d + ch] * fx) * fy;
+          into[(2 - ch) * plane + t] = v;
+        }
+      }
+    }
+    return scale;
+  }
+  async function verified2(url, signal) {
+    const hash = FILES.get(url);
+    if (!hash) throw Error("Unrecognized detector file");
+    const response = await fetch(url, { credentials: "omit", mode: "cors", signal, referrerPolicy: "no-referrer" });
+    if (!response.ok) throw Error("Detector file unavailable");
+    const bytes = await response.arrayBuffer();
+    const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (v) => v.toString(16).padStart(2, "0")).join("");
+    if (digest !== hash) throw Error("Detector integrity check failed");
+    return bytes;
+  }
+  function yoloxThread(ort2, yoloxBoxes2, yoloxInput2) {
+    const open = self.fetch.bind(self);
+    self.fetch = (resource, options) => {
+      const url = typeof resource === "string" ? resource : resource.url;
+      return url.startsWith("blob:") ? open(resource, options) : Promise.reject(Error("No network in the detector worker"));
+    };
+    let session = null, size = 416, input = null;
+    async function infer(pixels2, width, height) {
+      const scale = yoloxInput2(pixels2, width, height, size, input);
+      const result = await session.run({ [session.inputNames[0]]: new ort2.Tensor("float32", input, [1, 3, size, size]) });
+      const out = result[session.outputNames[0]];
+      return yoloxBoxes2(out.data, out.dims[1], size, scale);
+    }
+    self.onmessage = async ({ data }) => {
+      try {
+        if (data.kind === "init") {
+          ort2.env.wasm.numThreads = 1;
+          ort2.env.wasm.proxy = false;
+          ort2.env.wasm.wasmPaths = { wasm: data.wasm };
+          size = data.size;
+          input = new Float32Array(3 * size * size);
+          let ep = "wasm";
+          if (data.gpu) {
+            try {
+              session = await ort2.InferenceSession.create(new Uint8Array(data.model), { executionProviders: ["webgpu"] });
+              await infer(new Uint8ClampedArray(320 * 400 * 4), 320, 400);
+              ep = "webgpu";
+            } catch {
+              try {
+                await session?.release?.();
+              } catch {
+              }
+              session = null;
+            }
+          }
+          if (!session) session = await ort2.InferenceSession.create(new Uint8Array(data.model), { executionProviders: ["wasm"] });
+          await infer(new Uint8ClampedArray(320 * 400 * 4), 320, 400);
+          let ms = Infinity;
+          for (let k = 0; k < 2; k++) {
+            const t = performance.now();
+            await infer(new Uint8ClampedArray(320 * 400 * 4), 320, 400);
+            ms = Math.min(ms, performance.now() - t);
+          }
+          self.postMessage({ kind: "ready", id: data.id, ms: Math.round(ms), ep });
+        } else if (data.kind === "frame" && session) {
+          const { pixels: pixels2, width, height } = data;
+          if (width * height * 4 !== pixels2.length || width > 400 || height > 400) throw Error("Bad frame");
+          self.postMessage({ kind: "boxes", id: data.id, items: await infer(pixels2, width, height) });
+        }
+      } catch (e) {
+        self.postMessage({ kind: "error", id: data.id, message: String(e?.message || e) });
+      }
+    };
+  }
+  async function startYoloxWorker({ size = YOLOX_SIZE, loadMs = 6e4, gpu = !!globalThis.navigator?.gpu } = {}) {
+    const controller = new AbortController(), signal = controller.signal;
+    let worker, urls = [], open = true, pending = null, key2 = 0, timer;
+    const close = (error = Error("Local detector stopped")) => {
+      if (!open) return;
+      open = false;
+      controller.abort();
+      clearTimeout(timer);
+      worker?.terminate();
+      for (const u of urls) URL.revokeObjectURL(u);
+      if (pending) pending.reject(error);
+      pending = null;
+    };
+    function ask(data, transfer, limit) {
+      if (!open || pending) return Promise.reject(Error("Detector unavailable"));
+      return new Promise((resolve, reject) => {
+        const id = ++key2;
+        pending = { id, kind: data.kind, resolve, reject };
+        clearTimeout(timer);
+        timer = setTimeout(() => close(Error("Detector timed out")), limit);
+        try {
+          worker.postMessage({ ...data, id }, transfer);
+        } catch {
+          close();
+        }
+      });
+    }
+    try {
+      const [bundle, wasm2, model] = await Promise.all([gpu ? GPU_BUNDLE : PRINT_BUNDLE, gpu ? GPU_WASM : PRINT_WASM, YOLOX_MODEL].map((u) => verified2(u, signal)));
+      if (!open) throw Error("Startup canceled");
+      const wasmUrl = URL.createObjectURL(new Blob([wasm2], { type: "application/wasm" }));
+      const code = asScript(new TextDecoder().decode(bundle));
+      const workerUrl = URL.createObjectURL(new Blob([
+        code,
+        "\n",
+        yoloxBoxes.toString(),
+        "\n",
+        yoloxInput.toString(),
+        "\n",
+        yoloxThread.toString(),
+        "\nyoloxThread(ort, yoloxBoxes, yoloxInput);\n"
+      ], { type: "text/javascript" }));
+      urls = [wasmUrl, workerUrl];
+      worker = new Worker(workerUrl, { type: "module", name: "Car HUD local detector (YOLOX)" });
+      worker.onerror = (e) => {
+        e.preventDefault?.();
+        close(Error("Detector worker unavailable"));
+      };
+      worker.onmessage = ({ data }) => {
+        if (!pending || !open || data?.id !== pending.id) return;
+        clearTimeout(timer);
+        const done = pending;
+        pending = null;
+        if (data.kind === "error") return done.reject(Error(data.message || "Detector failed"));
+        if (done.kind === "init" ? data.kind !== "ready" : data.kind !== "boxes" || !Array.isArray(data.items)) return close(Error("Detector stopped"));
+        done.resolve(done.kind === "init" ? { ms: data.ms, ep: data.ep } : data.items);
+      };
+      const { ms: warmMs, ep } = await ask({ kind: "init", wasm: wasmUrl, model, size, gpu }, [model], loadMs);
+      return {
+        background: true,
+        backend: "yolox",
+        ep,
+        warmMs,
+        get closed() {
+          return !open;
+        },
+        dispose: () => close(),
+        detect(canvas2) {
+          const { width, height } = canvas2;
+          const pixels2 = canvas2.getContext("2d").getImageData(0, 0, width, height).data;
+          return ask({ kind: "frame", pixels: pixels2, width, height }, [pixels2.buffer], 1e3);
+        }
+      };
+    } catch (err) {
+      close();
+      throw err;
+    }
+  }
+
   // src/app/detector.mjs
+  var YOLOX_KEY = "car-hud-yolox";
+  var YOLOX_LIMIT_MS = 75;
+  function yoloxStart(storage = globalThis.localStorage) {
+    try {
+      const prior = String(storage?.getItem(YOLOX_KEY) || "");
+      if (prior.startsWith("off")) return false;
+      if (prior === "loading") {
+        storage.setItem(YOLOX_KEY, "off:crash");
+        return false;
+      }
+      storage?.setItem(YOLOX_KEY, "loading");
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  function yoloxMark(value, storage = globalThis.localStorage) {
+    try {
+      storage?.setItem(YOLOX_KEY, value);
+    } catch {
+    }
+  }
   var loading;
   var queue = Promise.resolve();
   function script(url, integrity) {
@@ -1630,6 +2084,21 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   function loadDetector() {
     if (loading && backend) document.documentElement.dataset.detector = backend;
     if (!loading) loading = (async () => {
+      if (!window.tf && window.Worker && window.WebAssembly && window.crypto?.subtle && yoloxStart()) {
+        try {
+          const model2 = await startYoloxWorker();
+          if (model2.warmMs > (globalThis.__hudYoloxLimit ?? YOLOX_LIMIT_MS)) {
+            model2.dispose();
+            yoloxMark(`off:slow ${model2.ep} ${model2.warmMs} ms`);
+          } else {
+            yoloxMark(`ok ${model2.ep} ${model2.warmMs} ms`);
+            document.documentElement.dataset.detector = backend = `worker-yolox-${model2.ep}`;
+            return model2;
+          }
+        } catch (error) {
+          yoloxMark(error.message === "Detector integrity check failed" ? "off:integrity" : "off:error");
+        }
+      }
       if (!window.tf && window.Worker && window.WebAssembly && window.crypto?.subtle) {
         try {
           const model2 = await startDetectorWorker();
@@ -2004,7 +2473,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   }
 
   // src/app/haptics.mjs
-  var KEY = "car-hud-haptics";
+  var KEY2 = "car-hud-haptics";
   var IOS = typeof navigator !== "undefined" && (/iP(hone|ad|od)/.test(navigator.userAgent || "") || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   function realSwitch(cls) {
     const box = document.createElement("input");
@@ -2056,7 +2525,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   var busyUntil = 0;
   function hapticsOn() {
     try {
-      return localStorage.getItem(KEY) !== "off";
+      return localStorage.getItem(KEY2) !== "off";
     } catch {
       return true;
     }
@@ -2191,7 +2660,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     tickOnTap();
     box.addEventListener("change", () => {
       try {
-        localStorage.setItem(KEY, box.checked ? "on" : "off");
+        localStorage.setItem(KEY2, box.checked ? "on" : "off");
       } catch {
       }
       showSwitches(box.checked);
@@ -4003,7 +4472,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   // src/app/registration.mjs
   var COLS2 = 15;
   var ROWS2 = 11;
-  var SIZE = COLS2 * ROWS2;
+  var SIZE2 = COLS2 * ROWS2;
   function luma(data, index) {
     return (data[index] + data[index + 1] * 2 + data[index + 2]) * 0.25;
   }
@@ -4022,32 +4491,32 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         sum += val;
       }
     }
-    return sum / SIZE;
+    return sum / SIZE2;
   }
   function makeTemplate(frame, box) {
-    const values = new Float32Array(SIZE), mean = read(frame, box, values);
+    const values = new Float32Array(SIZE2), mean = read(frame, box, values);
     let mag = 0;
-    for (let j = 0; j < SIZE; j++) {
+    for (let j = 0; j < SIZE2; j++) {
       values[j] -= mean;
       mag += values[j] * values[j];
     }
-    if (mag < 6 * 6 * SIZE) return null;
+    if (mag < 6 * 6 * SIZE2) return null;
     const norm2 = Math.sqrt(mag);
-    for (let j = 0; j < SIZE; j++) values[j] /= norm2;
+    for (let j = 0; j < SIZE2; j++) values[j] /= norm2;
     return values;
   }
   function correlation(frame, box, template, buffer) {
     let dot2 = 0, mag = 0;
     const mean = read(frame, box, buffer);
-    for (let i = 0; i < SIZE; i++) {
+    for (let i = 0; i < SIZE2; i++) {
       const x = buffer[i] - mean;
       dot2 += x * template[i];
       mag += x * x;
     }
-    return mag >= 6 * 6 * SIZE ? dot2 / Math.sqrt(mag) : 0;
+    return mag >= 6 * 6 * SIZE2 ? dot2 / Math.sqrt(mag) : 0;
   }
   function register(frame, prev, template) {
-    const buffer = new Float32Array(SIZE);
+    const buffer = new Float32Array(SIZE2);
     const still = correlation(frame, prev, template, buffer);
     if (still > 0.996) return { box: prev, score: still };
     let best = { box: prev, score: still, rank: still };
@@ -4391,222 +4860,6 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     };
   }
 
-  // src/app/fingerprint-assets.mjs
-  var ort = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
-  var PRINT_BUNDLE = ort + "ort.wasm.bundle.min.mjs";
-  var PRINT_WASM = ort + "ort-wasm-simd-threaded.wasm";
-  var PRINT_MODEL = new URL("models/dual_v3_w16.onnx", globalThis.location?.href ?? "https://localhost/").href;
-  var PRINT_FILES = /* @__PURE__ */ new Map([
-    [PRINT_BUNDLE, "51bd7168175767324ab0acfcfc4ca94a096a3826e3ebac9ccc4f195eb865f8dd"],
-    [PRINT_WASM, "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d"],
-    [PRINT_MODEL, "2213b1d1579729a4ef1c2ecc102173d4ebb19313892f2d1d9b590bc320a7f4ab"]
-  ]);
-
-  // src/app/fingerprint.mjs
-  var SIZE2 = 256;
-  var KEY2 = "car-hud-prints";
-  var LOAD_MS = 9e4;
-  var MAX_SLOW = 3;
-  function cropSquare(box, srcW, srcH) {
-    const sx = srcW / W, sy = srcH / H, m = 0.04;
-    const x0 = Math.max(0, (box.x - box.w * m) * sx), y0 = Math.max(0, (box.y - box.h * m) * sy);
-    const x1 = Math.min(srcW, (box.x + box.w * (1 + m)) * sx), y1 = Math.min(srcH, (box.y + box.h * (1 + m)) * sy);
-    const side = Math.max(1, Math.min(x1 - x0, y1 - y0));
-    return { x: (x0 + x1 - side) / 2, y: (y0 + y1 - side) / 2, side };
-  }
-  function asScript(text2) {
-    const end2 = text2.lastIndexOf("export{");
-    if (end2 < 0) throw Error("Unexpected runtime bundle");
-    const close = text2.indexOf("}", end2);
-    const pairs = text2.slice(end2 + 7, close).split(",").map((p) => p.trim().split(/\s+as\s+/));
-    const wanted = pairs.filter(([, name]) => ["InferenceSession", "Tensor", "env"].includes(name));
-    if (wanted.length !== 3) throw Error("Unexpected runtime bundle");
-    return text2.slice(0, end2) + "const ort={" + wanted.map(([local, name]) => name + ":" + local).join(",") + "};";
-  }
-  async function verified(url, signal, files = PRINT_FILES) {
-    const hash = files.get(url);
-    if (!hash) throw Error("Unrecognized fingerprint file");
-    const response = await fetch(url, { credentials: "omit", mode: "cors", signal, referrerPolicy: "no-referrer" });
-    if (!response.ok) throw Error("Fingerprint file unavailable");
-    const bytes = await response.arrayBuffer();
-    const digest = await crypto.subtle.digest("SHA-256", bytes);
-    const actual = Array.from(new Uint8Array(digest), (v) => v.toString(16).padStart(2, "0")).join("");
-    if (actual !== hash) throw Error("integrity");
-    return bytes;
-  }
-  function workerMain(ort2) {
-    const open = self.fetch.bind(self);
-    self.fetch = (resource, options) => {
-      const url = typeof resource === "string" ? resource : resource.url;
-      return url.startsWith("blob:") ? open(resource, options) : Promise.reject(Error("No network in the fingerprint worker"));
-    };
-    let session = null;
-    self.onmessage = async ({ data }) => {
-      try {
-        if (data.kind === "init") {
-          ort2.env.wasm.numThreads = 1;
-          ort2.env.wasm.proxy = false;
-          ort2.env.wasm.wasmPaths = { wasm: data.wasm };
-          session = await ort2.InferenceSession.create(new Uint8Array(data.model), { executionProviders: ["wasm"] });
-          await session.run({ pixel_values: new ort2.Tensor("float32", new Float32Array(3 * 256 * 256), [1, 3, 256, 256]) });
-          self.postMessage({ kind: "ready" });
-        } else if (data.kind === "embed") {
-          const out = await session.run({ pixel_values: new ort2.Tensor("float32", data.pixels, [data.count, 3, 256, 256]) });
-          const unit = (all) => Array.from({ length: data.count }, (_, i) => {
-            const v = all.slice(i * 512, (i + 1) * 512);
-            let n2 = 0;
-            for (const x of v) n2 += x * x;
-            n2 = Math.sqrt(n2) || 1;
-            return Float32Array.from(v, (x) => x / n2);
-          });
-          self.postMessage({ kind: "vectors", id: data.id, vectors: unit(out.image_embeds.data), lots: out.lot_embeds ? unit(out.lot_embeds.data) : null });
-        }
-      } catch (e) {
-        self.postMessage({ kind: "error", id: data?.id, message: String(e?.message || e).slice(0, 200) });
-      }
-    };
-  }
-  function createFingerprints({ storage = globalThis.localStorage, timeoutMs: TIMEOUT_MS = 2500, enabled = () => true, onState = () => {
-  }, model: modelFile = [PRINT_MODEL, PRINT_FILES.get(PRINT_MODEL)] } = {}) {
-    const files = new Map([...PRINT_FILES, modelFile]);
-    let state = "idle", worker = null, urls = [], key2 = 0, slow = 0, controller = null, reason = "", lastMs = 0;
-    const waiting = /* @__PURE__ */ new Map();
-    const read2 = () => {
-      try {
-        return storage?.getItem(KEY2) || "";
-      } catch {
-        return "";
-      }
-    };
-    const write = (v) => {
-      try {
-        v ? storage?.setItem(KEY2, v) : storage?.removeItem(KEY2);
-      } catch {
-      }
-    };
-    if (read2().startsWith("loading")) write("off:crash");
-    function stop2(next = "off") {
-      set(next);
-      controller?.abort();
-      worker?.terminate();
-      worker = null;
-      for (const u of urls) URL.revokeObjectURL(u);
-      urls = [];
-      for (const [, w] of waiting) w(null);
-      waiting.clear();
-    }
-    const set = (next, why = "") => {
-      state = next;
-      reason = why || reason;
-      onState(state, reason);
-    };
-    async function start() {
-      if (state !== "idle" || !enabled()) return;
-      if (read2().startsWith("off")) {
-        set("off", read2() === "off:crash" ? "the page reloaded while it loaded" : read2().slice(4));
-        return;
-      }
-      set("loading");
-      write("loading:" + Date.now());
-      controller = new AbortController();
-      try {
-        const signal = controller.signal;
-        const [bundle, wasm2, model] = await Promise.all([verified(PRINT_BUNDLE, signal, files), verified(PRINT_WASM, signal, files), verified(modelFile[0], signal, files)]);
-        const code = asScript(new TextDecoder().decode(bundle));
-        const wasmUrl = URL.createObjectURL(new Blob([wasm2], { type: "application/wasm" }));
-        const workerUrl = URL.createObjectURL(new Blob([code, "\n", workerMain.toString(), "\nworkerMain(ort);\n"], { type: "text/javascript" }));
-        urls = [wasmUrl, workerUrl];
-        worker = new Worker(workerUrl, { type: "module", name: "Car HUD fingerprints" });
-        await new Promise((ok, fail) => {
-          const timer = setTimeout(() => fail(Error("timeout")), LOAD_MS);
-          worker.onmessage = ({ data }) => {
-            clearTimeout(timer);
-            data?.kind === "ready" ? ok() : fail(Error(data?.message || "failed"));
-          };
-          worker.onerror = () => {
-            clearTimeout(timer);
-            fail(Error("worker"));
-          };
-          worker.postMessage({ kind: "init", wasm: wasmUrl, model }, [model]);
-        });
-        worker.onmessage = ({ data }) => {
-          const done = waiting.get(data?.id);
-          if (!done) return;
-          waiting.delete(data.id);
-          done(data.kind === "vectors" ? Object.assign(data.vectors, { lot: data.lots }) : null);
-        };
-        worker.onerror = () => {
-          write("off:error");
-          stop2();
-        };
-        set("ready", "");
-        write("ok");
-      } catch (e) {
-        reason = String(e?.message || e).slice(0, 160);
-        write(e?.message === "integrity" ? "off:integrity" : "");
-        stop2();
-      }
-    }
-    let busy = false;
-    async function embed(source, boxes) {
-      if (state !== "ready" || !source || !boxes.length || busy) return null;
-      busy = true;
-      try {
-        return await embedNow(source, boxes);
-      } finally {
-        busy = false;
-      }
-    }
-    async function embedNow(source, boxes) {
-      const count2 = boxes.length, plane = SIZE2 * SIZE2, pixels2 = new Float32Array(count2 * 3 * plane);
-      const square = document.createElement("canvas");
-      square.width = square.height = SIZE2;
-      const g = square.getContext("2d", { willReadFrequently: true });
-      boxes.forEach((box, k) => {
-        const c = cropSquare(box, source.width, source.height);
-        g.drawImage(source, c.x, c.y, c.side, c.side, 0, 0, SIZE2, SIZE2);
-        const d = g.getImageData(0, 0, SIZE2, SIZE2).data, base = k * 3 * plane;
-        for (let i = 0; i < plane; i++) {
-          pixels2[base + i] = d[i * 4] / 255;
-          pixels2[base + plane + i] = d[i * 4 + 1] / 255;
-          pixels2[base + 2 * plane + i] = d[i * 4 + 2] / 255;
-        }
-      });
-      const id = ++key2;
-      const started = performance.now();
-      lastMs = 0;
-      const result = await new Promise((done) => {
-        const timer = setTimeout(() => {
-          waiting.delete(id);
-          done(null);
-        }, TIMEOUT_MS);
-        waiting.set(id, (v) => {
-          clearTimeout(timer);
-          done(v);
-        });
-        worker.postMessage({ kind: "embed", id, pixels: pixels2, count: count2 }, [pixels2.buffer]);
-      });
-      if (!result || performance.now() - started > TIMEOUT_MS) {
-        if (++slow >= MAX_SLOW) stop2();
-        return null;
-      }
-      slow = 0;
-      lastMs = Math.round(performance.now() - started);
-      return result;
-    }
-    function allow() {
-      if (read2().startsWith("off")) write("");
-      if (state === "off") set("idle", "");
-    }
-    return { start, embed, allow, get state() {
-      return state;
-    }, get reason() {
-      return reason;
-    }, get ms() {
-      return lastMs;
-    }, close: () => stop2("idle") };
-  }
-
   // src/app/fingerprint-rule.mjs
   var LEAD = 0.1;
   var ALONE = 0.9;
@@ -4804,7 +5057,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     };
     return !!n2(a) && n2(a) === n2(b);
   };
-  function verified2(camera2, decoded, vin2) {
+  function verified3(camera2, decoded, vin2) {
     const spec = (label2) => decoded.specs?.find(([k]) => k === label2)?.[1];
     const hp = spec("Output (hp)"), litres = spec("Engine (L)"), cyl = spec("Cylinders");
     const engine = litres ? Number(litres).toFixed(1) + " L" + (cyl ? " " + cyl + "-cyl" : "") : null;
@@ -5236,7 +5489,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         if (!entry?.car || !cars.includes(entry)) return null;
         const before = entry.car.source === "vin" ? entry.car.guessed : labelFor(entry.car);
         scoreAis(entry.car, decoded);
-        entry.car = verified2(entry.car.source === "vin" ? null : entry.car, decoded, vin2);
+        entry.car = verified3(entry.car.source === "vin" ? null : entry.car, decoded, vin2);
         if (entry.car.guessed == null) entry.car.guessed = before;
         entry.at = t;
         render2();
@@ -6141,10 +6394,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         const again = () => !retried && !auto && !second && valid() ? select(point, { pick, fresh, retried: true, expect: obs.look }) : reject("changed");
         const raw = checkLive(startTrack(obs, selectionFrame, mediaTime), liveFrame, now2());
         if (!raw.lock) return again();
-        const verified3 = verifyFrame(raw.lock, liveFrame, now2(), video.currentTime);
-        if (!verified3.lock) return again();
+        const verified4 = verifyFrame(raw.lock, liveFrame, now2(), video.currentTime);
+        if (!verified4.lock) return again();
         active = {
-          lock: verified3.lock,
+          lock: verified4.lock,
           car: null,
           lastMediaTime: mediaTime,
           print: obs.print,

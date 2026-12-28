@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ZjMbxrgjut9kURT5tP+osRNpglEKj+uAXvdenzpHw24=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Car HUD detector check · 0.44.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-P3vA0as8kq4HetxWcnks3Bac9XTanfOALD6R+WfCHKo=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Car HUD detector check · 0.45.0-lab.1</title>
 <style>body{font:16px -apple-system,system-ui,sans-serif;background:#0c1014;color:#e9fbff;padding:20px}button{font-size:18px;padding:12px 18px;border-radius:10px}pre{white-space:pre-wrap;font-size:15px}</style>
 </head><body><h1>Detector check</h1><p>Runs the real car detector once under the app's security policy. No camera.</p>
 <button id="go" type="button">Run check</button><pre id="out"></pre><script>
@@ -346,7 +346,259 @@
     }
   }
 
+  // src/app/fingerprint-assets.mjs
+  var ort = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
+  var PRINT_BUNDLE = ort + "ort.wasm.bundle.min.mjs";
+  var PRINT_WASM = ort + "ort-wasm-simd-threaded.wasm";
+  var PRINT_MODEL = new URL("models/dual_v3_w16.onnx", globalThis.location?.href ?? "https://localhost/").href;
+  var PRINT_FILES = /* @__PURE__ */ new Map([
+    [PRINT_BUNDLE, "51bd7168175767324ab0acfcfc4ca94a096a3826e3ebac9ccc4f195eb865f8dd"],
+    [PRINT_WASM, "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d"],
+    [PRINT_MODEL, "2213b1d1579729a4ef1c2ecc102173d4ebb19313892f2d1d9b590bc320a7f4ab"]
+  ]);
+
+  // src/app/fingerprint.mjs
+  function asScript(text) {
+    const end = text.lastIndexOf("export{");
+    if (end < 0) throw Error("Unexpected runtime bundle");
+    const close = text.indexOf("}", end);
+    const pairs = text.slice(end + 7, close).split(",").map((p) => p.trim().split(/\s+as\s+/));
+    const wanted = pairs.filter(([, name]) => ["InferenceSession", "Tensor", "env"].includes(name));
+    if (wanted.length !== 3) throw Error("Unexpected runtime bundle");
+    return text.slice(0, end) + "const ort={" + wanted.map(([local, name]) => name + ":" + local).join(",") + "};";
+  }
+
+  // src/app/detector-yolox.mjs
+  var YOLOX_MODEL = new URL("models/yolox_nano.onnx", globalThis.location?.href ?? "https://localhost/").href;
+  var YOLOX_SHA = "c789161ed43c8269fcd4e67c67eeeb4e80c622da2eb296a20bc6007bd18a0b7d";
+  var YOLOX_SIZE = 416;
+  var ORT = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
+  var GPU_BUNDLE = ORT + "ort.webgpu.bundle.min.mjs";
+  var GPU_WASM = ORT + "ort-wasm-simd-threaded.asyncify.wasm";
+  var FILES = /* @__PURE__ */ new Map([
+    [PRINT_BUNDLE, PRINT_FILES.get(PRINT_BUNDLE)],
+    [PRINT_WASM, PRINT_FILES.get(PRINT_WASM)],
+    [YOLOX_MODEL, YOLOX_SHA],
+    [GPU_BUNDLE, "c90275ffcd0e74e8929f527840ce9339399bfd45f11a74887e4b81a893907b70"],
+    [GPU_WASM, "ca319e9539cd0f1e291cf56074760121eaf39650f5dbf84b6e52c07f4b2944ec"]
+  ]);
+  function yoloxBoxes(out2, rows, size, scale, minScore = 0.25, keep = 20) {
+    const CLS = { 0: "person", 2: "car", 5: "bus", 7: "truck" }, C = 85, found = [];
+    let row = 0;
+    for (const stride of [8, 16, 32]) {
+      const g = size / stride;
+      for (let gy = 0; gy < g; gy++) for (let gx = 0; gx < g; gx++, row++) {
+        if (row >= rows) break;
+        const o = row * C, obj = out2[o + 4];
+        if (obj < minScore) continue;
+        let best = 0, bs = out2[o + 5];
+        for (let c = 1; c < 80; c++) if (out2[o + 5 + c] > bs) {
+          bs = out2[o + 5 + c];
+          best = c;
+        }
+        const score = obj * bs;
+        if (!(best in CLS) || score < minScore) continue;
+        const cx = (out2[o] + gx) * stride, cy = (out2[o + 1] + gy) * stride, w = Math.exp(out2[o + 2]) * stride, h = Math.exp(out2[o + 3]) * stride;
+        found.push({ bbox: [(cx - w / 2) / scale, (cy - h / 2) / scale, w / scale, h / scale], class: CLS[best], score });
+      }
+    }
+    const iou = (a, b) => {
+      const x0 = Math.max(a[0], b[0]), y0 = Math.max(a[1], b[1]), x1 = Math.min(a[0] + a[2], b[0] + b[2]), y1 = Math.min(a[1] + a[3], b[1] + b[3]);
+      const i = Math.max(0, x1 - x0) * Math.max(0, y1 - y0);
+      return i / (a[2] * a[3] + b[2] * b[3] - i || 1);
+    };
+    found.sort((a, b) => b.score - a.score);
+    const kept = [];
+    for (const d of found) {
+      const person = d.class === "person";
+      if (kept.some((k) => k.class === "person" === person && iou(k.bbox, d.bbox) > 0.45)) continue;
+      kept.push(d);
+      if (kept.length >= keep) break;
+    }
+    return kept;
+  }
+  function yoloxInput(pixels, width, height, size, into) {
+    const scale = Math.min(size / width, size / height), nw = Math.round(width * scale), nh = Math.round(height * scale), plane = size * size;
+    into.fill(114);
+    for (let y = 0; y < nh; y++) {
+      const sy = Math.min(height - 1, (y + 0.5) / scale - 0.5), y0 = Math.max(0, Math.floor(sy)), y1 = Math.min(height - 1, y0 + 1), fy = Math.max(0, sy - y0);
+      for (let x = 0; x < nw; x++) {
+        const sx = Math.min(width - 1, (x + 0.5) / scale - 0.5), x0 = Math.max(0, Math.floor(sx)), x1 = Math.min(width - 1, x0 + 1), fx = Math.max(0, sx - x0);
+        const a = (y0 * width + x0) * 4, b = (y0 * width + x1) * 4, c = (y1 * width + x0) * 4, d = (y1 * width + x1) * 4, t = y * size + x;
+        for (let ch = 0; ch < 3; ch++) {
+          const v = (pixels[a + ch] * (1 - fx) + pixels[b + ch] * fx) * (1 - fy) + (pixels[c + ch] * (1 - fx) + pixels[d + ch] * fx) * fy;
+          into[(2 - ch) * plane + t] = v;
+        }
+      }
+    }
+    return scale;
+  }
+  async function verified(url, signal) {
+    const hash = FILES.get(url);
+    if (!hash) throw Error("Unrecognized detector file");
+    const response = await fetch(url, { credentials: "omit", mode: "cors", signal, referrerPolicy: "no-referrer" });
+    if (!response.ok) throw Error("Detector file unavailable");
+    const bytes = await response.arrayBuffer();
+    const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (v) => v.toString(16).padStart(2, "0")).join("");
+    if (digest !== hash) throw Error("Detector integrity check failed");
+    return bytes;
+  }
+  function yoloxThread(ort2, yoloxBoxes2, yoloxInput2) {
+    const open = self.fetch.bind(self);
+    self.fetch = (resource, options) => {
+      const url = typeof resource === "string" ? resource : resource.url;
+      return url.startsWith("blob:") ? open(resource, options) : Promise.reject(Error("No network in the detector worker"));
+    };
+    let session = null, size = 416, input = null;
+    async function infer(pixels, width, height) {
+      const scale = yoloxInput2(pixels, width, height, size, input);
+      const result = await session.run({ [session.inputNames[0]]: new ort2.Tensor("float32", input, [1, 3, size, size]) });
+      const out2 = result[session.outputNames[0]];
+      return yoloxBoxes2(out2.data, out2.dims[1], size, scale);
+    }
+    self.onmessage = async ({ data }) => {
+      try {
+        if (data.kind === "init") {
+          ort2.env.wasm.numThreads = 1;
+          ort2.env.wasm.proxy = false;
+          ort2.env.wasm.wasmPaths = { wasm: data.wasm };
+          size = data.size;
+          input = new Float32Array(3 * size * size);
+          let ep = "wasm";
+          if (data.gpu) {
+            try {
+              session = await ort2.InferenceSession.create(new Uint8Array(data.model), { executionProviders: ["webgpu"] });
+              await infer(new Uint8ClampedArray(320 * 400 * 4), 320, 400);
+              ep = "webgpu";
+            } catch {
+              try {
+                await session?.release?.();
+              } catch {
+              }
+              session = null;
+            }
+          }
+          if (!session) session = await ort2.InferenceSession.create(new Uint8Array(data.model), { executionProviders: ["wasm"] });
+          await infer(new Uint8ClampedArray(320 * 400 * 4), 320, 400);
+          let ms = Infinity;
+          for (let k = 0; k < 2; k++) {
+            const t = performance.now();
+            await infer(new Uint8ClampedArray(320 * 400 * 4), 320, 400);
+            ms = Math.min(ms, performance.now() - t);
+          }
+          self.postMessage({ kind: "ready", id: data.id, ms: Math.round(ms), ep });
+        } else if (data.kind === "frame" && session) {
+          const { pixels, width, height } = data;
+          if (width * height * 4 !== pixels.length || width > 400 || height > 400) throw Error("Bad frame");
+          self.postMessage({ kind: "boxes", id: data.id, items: await infer(pixels, width, height) });
+        }
+      } catch (e) {
+        self.postMessage({ kind: "error", id: data.id, message: String(e?.message || e) });
+      }
+    };
+  }
+  async function startYoloxWorker({ size = YOLOX_SIZE, loadMs = 6e4, gpu = !!globalThis.navigator?.gpu } = {}) {
+    const controller = new AbortController(), signal = controller.signal;
+    let worker, urls = [], open = true, pending = null, key = 0, timer;
+    const close = (error = Error("Local detector stopped")) => {
+      if (!open) return;
+      open = false;
+      controller.abort();
+      clearTimeout(timer);
+      worker?.terminate();
+      for (const u of urls) URL.revokeObjectURL(u);
+      if (pending) pending.reject(error);
+      pending = null;
+    };
+    function ask(data, transfer, limit) {
+      if (!open || pending) return Promise.reject(Error("Detector unavailable"));
+      return new Promise((resolve, reject) => {
+        const id = ++key;
+        pending = { id, kind: data.kind, resolve, reject };
+        clearTimeout(timer);
+        timer = setTimeout(() => close(Error("Detector timed out")), limit);
+        try {
+          worker.postMessage({ ...data, id }, transfer);
+        } catch {
+          close();
+        }
+      });
+    }
+    try {
+      const [bundle, wasm2, model] = await Promise.all([gpu ? GPU_BUNDLE : PRINT_BUNDLE, gpu ? GPU_WASM : PRINT_WASM, YOLOX_MODEL].map((u) => verified(u, signal)));
+      if (!open) throw Error("Startup canceled");
+      const wasmUrl = URL.createObjectURL(new Blob([wasm2], { type: "application/wasm" }));
+      const code = asScript(new TextDecoder().decode(bundle));
+      const workerUrl = URL.createObjectURL(new Blob([
+        code,
+        "\n",
+        yoloxBoxes.toString(),
+        "\n",
+        yoloxInput.toString(),
+        "\n",
+        yoloxThread.toString(),
+        "\nyoloxThread(ort, yoloxBoxes, yoloxInput);\n"
+      ], { type: "text/javascript" }));
+      urls = [wasmUrl, workerUrl];
+      worker = new Worker(workerUrl, { type: "module", name: "Car HUD local detector (YOLOX)" });
+      worker.onerror = (e) => {
+        e.preventDefault?.();
+        close(Error("Detector worker unavailable"));
+      };
+      worker.onmessage = ({ data }) => {
+        if (!pending || !open || data?.id !== pending.id) return;
+        clearTimeout(timer);
+        const done = pending;
+        pending = null;
+        if (data.kind === "error") return done.reject(Error(data.message || "Detector failed"));
+        if (done.kind === "init" ? data.kind !== "ready" : data.kind !== "boxes" || !Array.isArray(data.items)) return close(Error("Detector stopped"));
+        done.resolve(done.kind === "init" ? { ms: data.ms, ep: data.ep } : data.items);
+      };
+      const { ms: warmMs, ep } = await ask({ kind: "init", wasm: wasmUrl, model, size, gpu }, [model], loadMs);
+      return {
+        background: true,
+        backend: "yolox",
+        ep,
+        warmMs,
+        get closed() {
+          return !open;
+        },
+        dispose: () => close(),
+        detect(canvas2) {
+          const { width, height } = canvas2;
+          const pixels = canvas2.getContext("2d").getImageData(0, 0, width, height).data;
+          return ask({ kind: "frame", pixels, width, height }, [pixels.buffer], 1e3);
+        }
+      };
+    } catch (err) {
+      close();
+      throw err;
+    }
+  }
+
   // src/app/detector.mjs
+  var YOLOX_KEY = "car-hud-yolox";
+  var YOLOX_LIMIT_MS = 75;
+  function yoloxStart(storage = globalThis.localStorage) {
+    try {
+      const prior = String(storage?.getItem(YOLOX_KEY) || "");
+      if (prior.startsWith("off")) return false;
+      if (prior === "loading") {
+        storage.setItem(YOLOX_KEY, "off:crash");
+        return false;
+      }
+      storage?.setItem(YOLOX_KEY, "loading");
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  function yoloxMark(value, storage = globalThis.localStorage) {
+    try {
+      storage?.setItem(YOLOX_KEY, value);
+    } catch {
+    }
+  }
   var loading;
   var queue = Promise.resolve();
   function script(url, integrity) {
@@ -405,6 +657,21 @@
   function loadDetector() {
     if (loading && backend) document.documentElement.dataset.detector = backend;
     if (!loading) loading = (async () => {
+      if (!window.tf && window.Worker && window.WebAssembly && window.crypto?.subtle && yoloxStart()) {
+        try {
+          const model2 = await startYoloxWorker();
+          if (model2.warmMs > (globalThis.__hudYoloxLimit ?? YOLOX_LIMIT_MS)) {
+            model2.dispose();
+            yoloxMark(`off:slow ${model2.ep} ${model2.warmMs} ms`);
+          } else {
+            yoloxMark(`ok ${model2.ep} ${model2.warmMs} ms`);
+            document.documentElement.dataset.detector = backend = `worker-yolox-${model2.ep}`;
+            return model2;
+          }
+        } catch (error) {
+          yoloxMark(error.message === "Detector integrity check failed" ? "off:integrity" : "off:error");
+        }
+      }
       if (!window.tf && window.Worker && window.WebAssembly && window.crypto?.subtle) {
         try {
           const model2 = await startDetectorWorker();
