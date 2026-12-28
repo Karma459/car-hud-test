@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-CkWxfLfPzwFYgrYxWSaq3MzBtrT2zaMMEW4I+AIDzvM=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.45.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-kvnMO9WFY2hWTdGBPblZjM74RVhYoWseGNRjW+3jdx0=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.46.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -437,7 +437,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 .garage-remove {margin-top:10px; background:none; border:1px solid #fff3; color:#ff8a80; border-radius:10px; padding:10px 14px}
 /* v0.31 gliding HUD: the lock box and tag ease to each new position (about 4 camera
    frames), so detector updates no longer make them jump. data-snap skips it on a new lock. */
-#hud:not([data-snap]) #lockbox {transition:left .12s linear, top .12s linear, width .12s linear, height .12s linear}
+/* v0.46: the lock box glides by script on every display frame (glide.mjs); no CSS easing behind the car. */
 #hud:not([data-snap]) #tag, #hud:not([data-snap]) #anchor {transition:left .15s ease-out, top .15s ease-out}
 @media (prefers-reduced-motion:reduce) {#hud #lockbox, #hud #tag, #hud #anchor {transition:none}}
 /* v0.31 range readout under the lock box's bottom-right corner. */
@@ -449,7 +449,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.45.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.46.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -588,7 +588,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.45.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.46.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -1035,7 +1035,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.45.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.46.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -2153,6 +2153,43 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     }
   }
 
+  // src/app/glide.mjs
+  function createGlide({ A = 0.85, B = 0.4, MAX_PREDICT_MS = 100 } = {}) {
+    let s = null;
+    const keys = [["x", "vx"], ["y", "vy"], ["w", "vw"], ["h", "vh"]];
+    const toState = (b, at2) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2, w: b.w, h: b.h, vx: 0, vy: 0, vw: 0, vh: 0, at: at2 });
+    return {
+      reset(box, at2) {
+        s = toState(box, at2);
+      },
+      target(box, at2) {
+        if (!s) {
+          s = toState(box, at2);
+          return;
+        }
+        const dt = (at2 - s.at) / 1e3;
+        if (dt <= 0) return;
+        if (dt > 0.5) {
+          s = toState(box, at2);
+          return;
+        }
+        const m = { x: box.x + box.w / 2, y: box.y + box.h / 2, w: box.w, h: box.h };
+        for (const [k, v] of keys) {
+          const p = s[k] + s[v] * dt, r = m[k] - p;
+          s[k] = p + A * r;
+          s[v] += B * r / dt;
+        }
+        s.at = at2;
+      },
+      at(now3) {
+        if (!s) return null;
+        const dt = Math.min(MAX_PREDICT_MS, Math.max(0, now3 - s.at)) / 1e3;
+        const w = Math.max(1, s.w + s.vw * dt), h = Math.max(1, s.h + s.vh * dt);
+        return { x: s.x + s.vx * dt - w / 2, y: s.y + s.vy * dt - h / 2, w, h };
+      }
+    };
+  }
+
   // src/app/visual-id.mjs
   var evidenceTypes = /* @__PURE__ */ new Set([
     "Body profile",
@@ -2758,18 +2795,42 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     const n2 = FEET ? m * 3.281 : m, step2 = n2 < 30 ? 1 : 5;
     return "≈ " + Math.round(n2 / step2) * step2 + (FEET ? " ft" : " m");
   }
+  var glide = createGlide();
+  var gliding = false;
+  function glideLoop() {
+    const hud = el("hud");
+    if (hud.hidden) {
+      gliding = false;
+      return;
+    }
+    const b = glide.at(performance.now()), frame = el("lockbox").style;
+    if (b) {
+      frame.left = b.x * 100 / W + "%";
+      frame.top = b.y * 100 / H + "%";
+      frame.width = b.w * 100 / W + "%";
+      frame.height = b.h * 100 / H + "%";
+    }
+    requestAnimationFrame(glideLoop);
+  }
   function draw(box, previous, body = "") {
     el("checking-guide").hidden = true;
     const frame = el("lockbox").style;
     const hud = el("hud"), tag = el("tag"), video = el("preview");
+    const t = performance.now();
     if (hud.hidden) {
       hud.dataset.snap = "true";
       requestAnimationFrame(() => requestAnimationFrame(() => delete hud.dataset.snap));
+      glide.reset(box, t);
+    } else glide.target(box, t);
+    const g = glide.at(t) || box;
+    frame.left = g.x * 100 / W + "%";
+    frame.top = g.y * 100 / H + "%";
+    frame.width = g.w * 100 / W + "%";
+    frame.height = g.h * 100 / H + "%";
+    if (!gliding && !matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
+      gliding = true;
+      requestAnimationFrame(glideLoop);
     }
-    frame.left = box.x * 100 / W + "%";
-    frame.top = box.y * 100 / H + "%";
-    frame.width = box.w * 100 / W + "%";
-    frame.height = box.h * 100 / H + "%";
     text("range", rangeText(rangeMetres(box, video.videoWidth, video.videoHeight, body, fieldZoom())));
     hud.hidden = false;
     const p = placeTag(box, video.clientWidth, video.clientHeight, tag.offsetWidth, tag.offsetHeight, previous);
