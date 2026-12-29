@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-3xC3xGXub2vTfIyLcd9kN5RdNTkGUKqxXe9G7zyGzqw=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.53.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-tSQ7Din55EWwCqpYrbCnuP/0nHzJ4G6w8O9RuUcOT1U=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.54.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -449,7 +449,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.53.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.54.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -588,10 +588,55 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.53.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.54.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
+  // src/app/detector-native.mjs
+  var NATIVE_SIZE = 416;
+  var times = [];
+  function nativePassMs() {
+    if (!times.length) return null;
+    const s = [...times].sort((a, b) => a - b);
+    return Math.round(s[s.length >> 1]);
+  }
+  var nativeBridge = () => globalThis.webkit?.messageHandlers?.carhudDetect || null;
+  async function startNativeDetector({ size = NATIVE_SIZE, bridge = nativeBridge(), loadMs = 15e3 } = {}) {
+    if (!bridge) throw Error("Native detector unavailable");
+    const within = (task, ms) => Promise.race([task, new Promise((_, no) => setTimeout(() => no(Error("Native detector timed out")), ms))]);
+    const info = await within(bridge.postMessage({ kind: "init", size }), loadMs);
+    if (!info?.ok) throw Error(info?.error || "Native detector unavailable");
+    const box = document.createElement("canvas");
+    box.width = box.height = size;
+    const ctx = box.getContext("2d");
+    let open = true;
+    return {
+      background: true,
+      backend: "native",
+      ep: String(info.ep || "coreml"),
+      warmMs: Math.round(info.ms || 0),
+      get closed() {
+        return !open;
+      },
+      dispose() {
+        open = false;
+      },
+      async detect(canvas2) {
+        if (!open) throw Error("Detector unavailable");
+        const { width, height } = canvas2, scale = Math.min(size / width, size / height);
+        ctx.fillStyle = "rgb(114,114,114)";
+        ctx.fillRect(0, 0, size, size);
+        ctx.drawImage(canvas2, 0, 0, Math.round(width * scale), Math.round(height * scale));
+        const t = performance.now(), jpeg = box.toDataURL("image/jpeg", 0.9).split(",")[1];
+        const out = await within(bridge.postMessage({ kind: "frame", jpeg, scale }), 1e3);
+        times.push(performance.now() - t);
+        if (times.length > 9) times.shift();
+        if (!out?.ok || !Array.isArray(out.items)) throw Error(out?.error || "Detector failed");
+        return out.items.map((d) => ({ bbox: d.bbox.map(Number), class: String(d.class), score: Number(d.score) }));
+      }
+    };
+  }
+
   // src/app/geometry.mjs
   var W = 160;
   var H = 200;
@@ -908,11 +953,12 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       this.startup = "ready";
     }
     // v0.37: measured camera frame rate and gyro state, so a phone test reports what it got.
-    motion(fps, hz, learned) {
+    motion(fps, hz, learned, passMs) {
       if (!this.base) return;
+      const pass = Number.isFinite(passMs) && passMs > 0 ? " · pass " + Math.round(passMs) + " ms" : "";
       const f = Number.isFinite(fps) && fps > 0 ? Math.round(fps) + " fps" : "fps unknown";
       const g = hz > 0 ? "gyro " + Math.round(hz) + " Hz" + (learned ? " · learned" : " · learning") : "no gyro";
-      this.boot = this.base + " · " + f + " · " + g;
+      this.boot = this.base + pass + " · " + f + " · " + g;
       if (this.last) this.last.boot = this.boot;
     }
     begin(mode, action, now3) {
@@ -1038,7 +1084,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.53.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.54.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -1115,7 +1161,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     stage("ready");
   }
   function cameraMotion(fps, hz, learned) {
-    receipt.motion(fps, hz, learned);
+    receipt.motion(fps, hz, learned, nativePassMs());
     render();
   }
   function measured(box, w, h) {
@@ -2006,43 +2052,6 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     }
   }
 
-  // src/app/detector-native.mjs
-  var NATIVE_SIZE = 416;
-  var nativeBridge = () => globalThis.webkit?.messageHandlers?.carhudDetect || null;
-  async function startNativeDetector({ size = NATIVE_SIZE, bridge = nativeBridge(), loadMs = 15e3 } = {}) {
-    if (!bridge) throw Error("Native detector unavailable");
-    const within = (task, ms) => Promise.race([task, new Promise((_, no) => setTimeout(() => no(Error("Native detector timed out")), ms))]);
-    const info = await within(bridge.postMessage({ kind: "init", size }), loadMs);
-    if (!info?.ok) throw Error(info?.error || "Native detector unavailable");
-    const box = document.createElement("canvas");
-    box.width = box.height = size;
-    const ctx = box.getContext("2d");
-    let open = true;
-    return {
-      background: true,
-      backend: "native",
-      ep: String(info.ep || "coreml"),
-      warmMs: Math.round(info.ms || 0),
-      get closed() {
-        return !open;
-      },
-      dispose() {
-        open = false;
-      },
-      async detect(canvas2) {
-        if (!open) throw Error("Detector unavailable");
-        const { width, height } = canvas2, scale = Math.min(size / width, size / height);
-        ctx.fillStyle = "rgb(114,114,114)";
-        ctx.fillRect(0, 0, size, size);
-        ctx.drawImage(canvas2, 0, 0, Math.round(width * scale), Math.round(height * scale));
-        const jpeg = box.toDataURL("image/jpeg", 0.9).split(",")[1];
-        const out = await within(bridge.postMessage({ kind: "frame", jpeg, scale }), 1e3);
-        if (!out?.ok || !Array.isArray(out.items)) throw Error(out?.error || "Detector failed");
-        return out.items.map((d) => ({ bbox: d.bbox.map(Number), class: String(d.class), score: Number(d.score) }));
-      }
-    };
-  }
-
   // src/app/detector.mjs
   var YOLOX_KEY = "car-hud-yolox";
   var YOLOX_LIMIT_MS = 75;
@@ -2081,7 +2090,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   }
   function watched(yolox) {
     let current = yolox, swap = null;
-    const times = [];
+    const times2 = [];
     return {
       background: true,
       get backend() {
@@ -2100,10 +2109,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         }
         const t = performance.now(), result = await current.detect(canvas2, ...rest);
         if (current === yolox) {
-          times.push(performance.now() - t);
-          if (times.length > 5) times.shift();
-          if (times.filter((ms) => ms > (globalThis.__hudYoloxLive ?? 250)).length >= 3) {
-            const mid = [...times].sort((a, b) => a - b)[2];
+          times2.push(performance.now() - t);
+          if (times2.length > 5) times2.shift();
+          if (times2.filter((ms) => ms > (globalThis.__hudYoloxLive ?? 250)).length >= 3) {
+            const mid = [...times2].sort((a, b) => a - b)[2];
             yoloxMark(`off:slow-live ${yolox.ep} ${Math.round(mid)} ms`);
             yolox.dispose();
             swap = startDetectorWorker().then((m) => {
@@ -2671,7 +2680,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       return true;
     }
   }
-  var at = (times, w = 1) => times.map((t) => [t, w]);
+  var at = (times2, w = 1) => times2.map((t) => [t, w]);
   function accelerate(count2, first, factor, floor) {
     const out = [];
     let t = 0, gap = first;
