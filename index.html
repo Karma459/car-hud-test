@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Gwfb4Y28SyDgGnNvoFCEK9Tuxn2NMjsjSwRIUdm4IHU=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.50.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ZAhyNNHCCoZfCScyG8/a/SAIjG0bJxV27pQF82gT58w=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.51.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -449,7 +449,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.50.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.51.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -588,7 +588,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.50.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.51.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -731,8 +731,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   function samePosition(previous, next, strict = false) {
     const a = center(previous), b = center(next), ratio = area(next) / area(previous);
     const delta = Math.max(Math.abs(a.x - b.x) / previous.w, Math.abs(a.y - b.y) / previous.h);
-    return strict ? delta <= 0.1 && ratio >= 0.79 && ratio <= 1.26 && overlap(previous, next) >= 0.69 : delta <= 0.24 && ratio >= 0.64 && ratio <= 1.54 && overlap(previous, next) >= 0.48;
+    return strict ? delta <= 0.1 && ratio >= 0.79 && ratio <= 1.26 && overlap(previous, next) >= 0.69 : delta <= SAME[0] && ratio >= SAME[1] && ratio <= SAME[2] && overlap(previous, next) >= SAME[3];
   }
+  var SAME = globalThis.__hudSame || [0.4, 0.55, 1.8, 0.35];
   function followBox(previous, boxes) {
     const matches = boxes.filter((b) => b.kind !== "person" && samePosition(previous, b));
     if (!matches.length) return { reason: "empty" };
@@ -1035,7 +1036,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.50.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.51.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -5113,7 +5114,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   // src/app/roster.mjs
   var KEEP_MS3 = 1500;
   var MATCH = 0.2;
-  var SAME = 0.5;
+  var SAME2 = 0.5;
   var SMOOTH = 0.6;
   function createRoster() {
     return { tracks: [], next: 1 };
@@ -5147,7 +5148,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     }
     boxes.forEach((b, i) => {
       if (ids[i] != null || b.kind === "person") return;
-      const twin = boxes.findIndex((o, j) => j !== i && ids[j] != null && overlap(o, b) > SAME);
+      const twin = boxes.findIndex((o, j) => j !== i && ids[j] != null && overlap(o, b) > SAME2);
       if (twin >= 0) {
         ids[i] = ids[twin];
         return;
