@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Ykx5ibL5t4WS3eYNqFLJEgoGfs4T19YpCjsplT1rApA=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.52.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-3xC3xGXub2vTfIyLcd9kN5RdNTkGUKqxXe9G7zyGzqw=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.53.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -449,7 +449,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.52.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.53.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -588,7 +588,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.52.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.53.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -825,7 +825,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     "foreground-wasm": "Foreground WASM",
     "foreground-cpu": "Foreground CPU",
     "worker-yolox-webgpu": "YOLOX · GPU",
-    "worker-yolox-wasm": "YOLOX · CPU"
+    "worker-yolox-wasm": "YOLOX · CPU",
+    "native-ane": "YOLOX · Neural Engine (app)",
+    "native-coreml": "YOLOX · Core ML (app)"
   };
   var modes = { local: "Local only", live: "Live ID enabled", demo: "Simulation", manual: "Manual assignment" };
   var actions = { tap: "Tap", second: "Second view", live: "Live mode" };
@@ -1036,7 +1038,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.52.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.53.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -2004,6 +2006,43 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     }
   }
 
+  // src/app/detector-native.mjs
+  var NATIVE_SIZE = 416;
+  var nativeBridge = () => globalThis.webkit?.messageHandlers?.carhudDetect || null;
+  async function startNativeDetector({ size = NATIVE_SIZE, bridge = nativeBridge(), loadMs = 15e3 } = {}) {
+    if (!bridge) throw Error("Native detector unavailable");
+    const within = (task, ms) => Promise.race([task, new Promise((_, no) => setTimeout(() => no(Error("Native detector timed out")), ms))]);
+    const info = await within(bridge.postMessage({ kind: "init", size }), loadMs);
+    if (!info?.ok) throw Error(info?.error || "Native detector unavailable");
+    const box = document.createElement("canvas");
+    box.width = box.height = size;
+    const ctx = box.getContext("2d");
+    let open = true;
+    return {
+      background: true,
+      backend: "native",
+      ep: String(info.ep || "coreml"),
+      warmMs: Math.round(info.ms || 0),
+      get closed() {
+        return !open;
+      },
+      dispose() {
+        open = false;
+      },
+      async detect(canvas2) {
+        if (!open) throw Error("Detector unavailable");
+        const { width, height } = canvas2, scale = Math.min(size / width, size / height);
+        ctx.fillStyle = "rgb(114,114,114)";
+        ctx.fillRect(0, 0, size, size);
+        ctx.drawImage(canvas2, 0, 0, Math.round(width * scale), Math.round(height * scale));
+        const jpeg = box.toDataURL("image/jpeg", 0.9).split(",")[1];
+        const out = await within(bridge.postMessage({ kind: "frame", jpeg, scale }), 1e3);
+        if (!out?.ok || !Array.isArray(out.items)) throw Error(out?.error || "Detector failed");
+        return out.items.map((d) => ({ bbox: d.bbox.map(Number), class: String(d.class), score: Number(d.score) }));
+      }
+    };
+  }
+
   // src/app/detector.mjs
   var YOLOX_KEY = "car-hud-yolox";
   var YOLOX_LIMIT_MS = 75;
@@ -2141,6 +2180,14 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   function loadDetector() {
     if (loading && backend) document.documentElement.dataset.detector = backend;
     if (!loading) loading = (async () => {
+      if (nativeBridge()) {
+        try {
+          const model2 = await startNativeDetector();
+          document.documentElement.dataset.detector = backend = `native-${model2.ep}`;
+          return model2;
+        } catch {
+        }
+      }
       if (!window.tf && window.Worker && window.WebAssembly && window.crypto?.subtle && yoloxStart()) {
         try {
           const model2 = await startYoloxWorker();
@@ -3760,10 +3807,11 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       contrast: b.contrast / Math.max(1, a.contrast)
     };
   }
-  function similar(a, b, strict = false) {
+  function similar(a, b, strict = false, k = 1) {
     const change = appearance(a, b);
-    return b.contrast >= 6 && change.contrast >= 0.44 && change.contrast <= 2.25 && change.color <= (strict ? 14 : 23) && change.light <= (strict ? 38 : 58) && change.shape <= Math.min(strict ? 22 : 31, Math.max(12, a.contrast * (strict ? 0.69 : 0.9)));
+    return b.contrast >= 6 && change.contrast >= 0.44 / k && change.contrast <= 2.25 * k && change.color <= (strict ? 14 : 23) * k && change.light <= (strict ? 38 : 58) * k && change.shape <= Math.min(strict ? 22 : 31, Math.max(12, a.contrast * (strict ? 0.69 : 0.9))) * k;
   }
+  var LOOK_PASS = globalThis.__hudLookPass ?? 1;
   function observe(frame, chosen, at2) {
     if (!chosen?.box) return { reason: chosen?.reason || "empty" };
     const look = signature(frame, chosen.box);
@@ -3827,8 +3875,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   }
   var VIEW_MS = 300;
   var VIEWS = 10;
-  function knownLook(lock, look) {
-    return similar(lock.origin, look) || (lock.views || []).some((v) => similar(v, look));
+  function knownLook(lock, look, k = 1) {
+    return similar(lock.origin, look, false, k) || (lock.views || []).some((v) => similar(v, look, false, k));
   }
   function advance(lock, frame, boxes, capturedAt, now3) {
     const old = lock.latest;
@@ -3837,7 +3885,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     const observation = observe(frame, followBox(old.box, boxes), capturedAt);
     if (!observation.look) return observation;
     if (residual(old.scene, observation.scene) > SCENE_PASS) return { reason: "changed", why: "scene" };
-    if (!knownLook(lock, observation.look) && !similar(old.look, observation.look))
+    if (!knownLook(lock, observation.look, LOOK_PASS) && !similar(old.look, observation.look, false, LOOK_PASS))
       return { reason: "changed", why: "look", observation };
     if (COLOR_GUARD && colorShift(old.color, observation.color)) return { reason: "changed", why: "color" };
     return { lock: adopt(lock, observation, capturedAt) };
