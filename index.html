@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-GQMCzb9zTsUpNi2a6Zas5zW8v5xUR5P+ZLmyGmgWAcQ=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.55.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-vdoyTtXvGM2CZ3jfZpUDjJi+V/z6xVimAJsiKXjgkqU=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.56.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -449,7 +449,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.55.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.56.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -588,18 +588,21 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.55.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.56.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
   // src/app/detector-native.mjs
   var NATIVE_SIZE = 416;
   var times = [];
-  function nativePassMs() {
-    if (!times.length) return null;
-    const s = [...times].sort((a, b) => a - b);
+  var models = [];
+  var median = (a) => {
+    if (!a.length) return null;
+    const s = [...a].sort((x, y) => x - y);
     return Math.round(s[s.length >> 1]);
-  }
+  };
+  var nativePassMs = () => median(times);
+  var nativeModelMs = () => median(models);
   var nativeBridge = () => globalThis.webkit?.messageHandlers?.carhudDetect || null;
   async function startNativeDetector({ size = NATIVE_SIZE, bridge = nativeBridge(), loadMs = 15e3 } = {}) {
     if (!bridge) throw Error("Native detector unavailable");
@@ -631,6 +634,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         const out = await within(bridge.postMessage({ kind: "frame", jpeg, scale }), 1e3);
         times.push(performance.now() - t);
         if (times.length > 9) times.shift();
+        if (Number.isFinite(out?.ms)) {
+          models.push(out.ms);
+          if (models.length > 9) models.shift();
+        }
         if (!out?.ok || !Array.isArray(out.items)) throw Error(out?.error || "Detector failed");
         return out.items.map((d) => ({ bbox: d.bbox.map(Number), class: String(d.class), score: Number(d.score) }));
       }
@@ -963,9 +970,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       this.startup = "ready";
     }
     // v0.37: measured camera frame rate and gyro state, so a phone test reports what it got.
-    motion(fps, hz, learned, passMs) {
+    motion(fps, hz, learned, passMs, modelMs) {
       if (!this.base) return;
-      const pass = Number.isFinite(passMs) && passMs > 0 ? " · pass " + Math.round(passMs) + " ms" : "";
+      const model = Number.isFinite(modelMs) && modelMs > 0 ? " (model " + Math.round(modelMs) + ")" : "";
+      const pass = Number.isFinite(passMs) && passMs > 0 ? " · pass " + Math.round(passMs) + " ms" + model : "";
       const f = Number.isFinite(fps) && fps > 0 ? Math.round(fps) + " fps" : "fps unknown";
       const g = hz > 0 ? "gyro " + Math.round(hz) + " Hz" + (learned ? " · learned" : " · learning") : "no gyro";
       this.boot = this.base + pass + " · " + f + " · " + g;
@@ -1094,7 +1102,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.55.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.56.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -1171,7 +1179,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     stage("ready");
   }
   function cameraMotion(fps, hz, learned) {
-    receipt.motion(fps, hz, learned, nativePassMs());
+    receipt.motion(fps, hz, learned, nativePassMs(), nativeModelMs());
     render();
   }
   function measured(box, w, h) {
@@ -3286,17 +3294,17 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       const res = await fetch(BASE + path + "?format=json", { signal, cache: "no-store" });
       if (!res.ok) return null;
       const data = await res.json();
-      const models = [...new Set((data?.Results || []).map((r) => String(r.Model_Name ?? "").trim()).filter(Boolean))].slice(0, 400);
-      all[id] = { at: Date.now(), models };
+      const models2 = [...new Set((data?.Results || []).map((r) => String(r.Model_Name ?? "").trim()).filter(Boolean))].slice(0, 400);
+      all[id] = { at: Date.now(), models: models2 };
       save(all);
-      return models;
+      return models2;
     } catch {
       return null;
     }
   }
-  function listed(models, model) {
+  function listed(models2, model) {
     const want = key(model);
-    return models.some((m) => sameModel(m, model) || want.length >= 3 && key(m).length >= 3 && (key(m).startsWith(want) || want.startsWith(key(m))));
+    return models2.some((m) => sameModel(m, model) || want.length >= 3 && key(m).length >= 3 && (key(m).startsWith(want) || want.startsWith(key(m))));
   }
   function sampleYears(from, to) {
     if (!Number.isInteger(from) || !Number.isInteger(to) || to < from) return [];
@@ -4186,8 +4194,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       o.value = m;
       makes2.append(o);
     }
-    const models = node("datalist");
-    models.id = "fix-models";
+    const models2 = node("datalist");
+    models2.id = "fix-models";
     const make = input("fix-make", "Make", { required: true, autocomplete: "off", value: car?.make ?? "" });
     make.setAttribute("list", "fix-makes");
     const model = input("fix-model", "Model", { required: true, autocomplete: "off", value: car?.fixed ? car.model : "" });
@@ -4200,7 +4208,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     cancel.type = "button";
     const row = node("div", null, "fix-actions");
     row.append(save2, cancel);
-    form.append(makes2, models, row, note);
+    form.append(makes2, models2, row, note);
     let asked = "";
     const suggest = async () => {
       const m = make.value.trim();
@@ -4208,7 +4216,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       asked = m;
       const list = await modelsFor(m);
       if (asked !== m) return;
-      models.replaceChildren(...(list || []).slice(0, 300).map((v) => {
+      models2.replaceChildren(...(list || []).slice(0, 300).map((v) => {
         const o = node("option");
         o.value = v;
         return o;
@@ -5024,7 +5032,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 
   // src/app/mot.mjs
   var DEFAULTS = { HIGH: 0.5, LOW: 0.32, MATCH_IOU: 0.2, LOW_IOU: 0.3, MAX_AGE_MS: 1200, CONFIRM: 2, A: 0.65, B: 0.25, VETO_IOU: 0.5, CMC: true, AREA_MIN: 0.7, ASPECT: 0.3, A_CARRY: 0.5, COAST_STRICT_MS: 150 };
-  var median = (v) => {
+  var median2 = (v) => {
     const s = [...v].sort((a, b) => a - b);
     return s.length ? s[s.length >> 1] : 0;
   };
@@ -5098,8 +5106,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         const high = cars.filter((b) => (b.score ?? 1) >= o.HIGH), low = cars.filter((b) => (b.score ?? 1) < o.HIGH && (b.score ?? 1) >= o.LOW);
         let first = match(tracks, { boxes: high, at: at2 }, o.MATCH_IOU, same);
         if (o.CMC && first.length) {
-          const dx = median(first.map(([t, d]) => d.x + d.w / 2 - (predict2(t, at2).x + predict2(t, at2).w / 2)));
-          const dy = median(first.map(([t, d]) => d.y + d.h / 2 - (predict2(t, at2).y + predict2(t, at2).h / 2)));
+          const dx = median2(first.map(([t, d]) => d.x + d.w / 2 - (predict2(t, at2).x + predict2(t, at2).w / 2)));
+          const dy = median2(first.map(([t, d]) => d.y + d.h / 2 - (predict2(t, at2).y + predict2(t, at2).h / 2)));
           const rest = tracks.filter((t) => !first.some(([u]) => u === t)), free = high.filter((d) => !first.some(([, e]) => e === d));
           const moved = rest.map((t) => ({ ...t, cx: t.cx + dx, cy: t.cy + dy, orig: t }));
           const again = match(moved, { boxes: free, at: at2 }, o.MATCH_IOU, same).map(([t, d]) => [t.orig, d]);

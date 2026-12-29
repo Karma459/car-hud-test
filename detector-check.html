@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-EEeaSA5BaCXNA3UNyN51+d3dNhb2nfUbhOYXUEYRLuw=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Car HUD detector check · 0.55.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-A89tlKK9TeEcb0vjfRR/gMrbg1qRXajE8cp5RqWrenc=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Car HUD detector check · 0.56.0-lab.1</title>
 <style>body{font:16px -apple-system,system-ui,sans-serif;background:#0c1014;color:#e9fbff;padding:20px}button{font-size:18px;padding:12px 18px;border-radius:10px}pre{white-space:pre-wrap;font-size:15px}</style>
 </head><body><h1>Detector check</h1><p>Runs the real car detector once under the app's security policy. No camera.</p>
 <button id="go" type="button">Run check</button><pre id="out"></pre><script>
@@ -581,6 +581,7 @@
   // src/app/detector-native.mjs
   var NATIVE_SIZE = 416;
   var times = [];
+  var models = [];
   var nativeBridge = () => globalThis.webkit?.messageHandlers?.carhudDetect || null;
   async function startNativeDetector({ size = NATIVE_SIZE, bridge = nativeBridge(), loadMs = 15e3 } = {}) {
     if (!bridge) throw Error("Native detector unavailable");
@@ -612,6 +613,10 @@
         const out2 = await within(bridge.postMessage({ kind: "frame", jpeg, scale }), 1e3);
         times.push(performance.now() - t);
         if (times.length > 9) times.shift();
+        if (Number.isFinite(out2?.ms)) {
+          models.push(out2.ms);
+          if (models.length > 9) models.shift();
+        }
         if (!out2?.ok || !Array.isArray(out2.items)) throw Error(out2?.error || "Detector failed");
         return out2.items.map((d) => ({ bbox: d.bbox.map(Number), class: String(d.class), score: Number(d.score) }));
       }
