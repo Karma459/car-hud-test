@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ZAhyNNHCCoZfCScyG8/a/SAIjG0bJxV27pQF82gT58w=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.51.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Ykx5ibL5t4WS3eYNqFLJEgoGfs4T19YpCjsplT1rApA=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.52.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -449,7 +449,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.51.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.52.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -588,7 +588,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.51.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.52.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -1036,7 +1036,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.51.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.52.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -3701,8 +3701,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   // src/app/continuity.mjs
   var COLOR_GUARD = globalThis.__hudColorGuard ?? true;
   var MAX_AGE_MS = 580;
-  var LOCK_TTL_MS = 900;
+  var LOCK_TTL_MS = globalThis.__hudTTL ?? 1400;
   var SCENE_LIMIT = 38;
+  var SCENE_PASS = globalThis.__hudScenePass ?? SCENE_LIMIT;
   var COLS = 9;
   var ROWS = 7;
   var count = COLS * ROWS;
@@ -3835,7 +3836,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     if (now3 - capturedAt > MAX_AGE_MS || capturedAt - old.at > LOCK_TTL_MS) return { reason: "stale" };
     const observation = observe(frame, followBox(old.box, boxes), capturedAt);
     if (!observation.look) return observation;
-    if (residual(old.scene, observation.scene) > SCENE_LIMIT) return { reason: "changed" };
+    if (residual(old.scene, observation.scene) > SCENE_PASS) return { reason: "changed", why: "scene" };
     if (!knownLook(lock, observation.look) && !similar(old.look, observation.look))
       return { reason: "changed", why: "look", observation };
     if (COLOR_GUARD && colorShift(old.color, observation.color)) return { reason: "changed", why: "color" };
@@ -3860,7 +3861,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     if (residual(lock.lastScene, nextScene) > SCENE_LIMIT) return { reason: "pan" };
     const b = lock.latest.box, current = signature(frame, b);
     if (!knownLook(lock, current) || !similar(lock.latest.look, current))
-      return { reason: "changed" };
+      return { reason: "changed", why: "live-look" };
     return { lock: { ...lock, lastScene: nextScene } };
   }
   function aim(previous, frame, boxes, capturedAt, now3) {
@@ -4871,11 +4872,11 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   function verifyCore(lock, frame, now3, media, hint) {
     const { box, score } = hinted(frame, lock, hint);
     if (overlap(box, lock.latest.box) < 0.47 || (lock.paused || lock.restoring) && score < GAP_MATCH)
-      return { reason: "changed" };
+      return { reason: "changed", why: "guard-move" };
     if (score < MIN_MATCH) {
-      if (score < 0.66 || !lock.previous || now3 - lock.previousAt > 180 || !checkLive(lock, frame, now3).lock || register(frame, lock.overlay, lock.previous).score < 0.9) return { reason: "changed" };
+      if (score < 0.66 || !lock.previous || now3 - lock.previousAt > 180 || !checkLive(lock, frame, now3).lock || register(frame, lock.overlay, lock.previous).score < 0.9) return { reason: "changed", why: "guard-match" };
     }
-    if (lock.restoring && !checkLive(lock, frame, now3).lock) return { reason: "changed" };
+    if (lock.restoring && !checkLive(lock, frame, now3).lock) return { reason: "changed", why: "guard-restore" };
     const result = checkLive({ ...lock, latest: { ...lock.latest, box } }, frame, now3);
     if (!result.lock) return result;
     return { lock: {
@@ -4937,9 +4938,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   }
   function finish(lock, result, crossed, capture, frame, boxes, capturedAt, now3, media) {
     const raw = result.lock.latest.box;
-    if (crossed && (!samePosition(capture.overlay, raw) || register(frame, capture.overlay, lock.template).score < GAP_MATCH)) return { reason: "changed" };
+    if (crossed && (!samePosition(capture.overlay, raw) || register(frame, capture.overlay, lock.template).score < GAP_MATCH)) return { reason: "changed", why: "crossed" };
     if (lock.paused && (boxes.length !== 1 || !samePosition(lock.latest.box, raw, true) || !samePosition(lock.overlay, raw) || register(frame, lock.overlay, lock.template).score < GAP_MATCH))
-      return { reason: "changed" };
+      return { reason: "changed", why: "paused" };
     const fresh = lock.template && !crossed && !lock.paused;
     return { lock: {
       ...result.lock,
