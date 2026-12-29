@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-vdoyTtXvGM2CZ3jfZpUDjJi+V/z6xVimAJsiKXjgkqU=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.56.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-NrbFhDpsEi5M6cmOncp8T4zL2Nr7rdHfXUaek46HtTw=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.57.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -449,7 +449,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.56.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.57.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -588,7 +588,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.56.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.57.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -604,11 +604,25 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   var nativePassMs = () => median(times);
   var nativeModelMs = () => median(models);
   var nativeBridge = () => globalThis.webkit?.messageHandlers?.carhudDetect || null;
+  var TILE_SIDE = 832;
+  async function jpegOf(canvas2) {
+    if (canvas2.toBlob) {
+      const blob = await new Promise((ok) => canvas2.toBlob(ok, "image/jpeg", 0.9));
+      if (blob) {
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        let text2 = "";
+        for (let i = 0; i < bytes.length; i += 32768) text2 += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+        return btoa(text2);
+      }
+    }
+    return canvas2.toDataURL("image/jpeg", 0.9).split(",")[1];
+  }
   async function startNativeDetector({ size = NATIVE_SIZE, bridge = nativeBridge(), loadMs = 15e3 } = {}) {
     if (!bridge) throw Error("Native detector unavailable");
     const within = (task, ms) => Promise.race([task, new Promise((_, no) => setTimeout(() => no(Error("Native detector timed out")), ms))]);
     const info = await within(bridge.postMessage({ kind: "init", size }), loadMs);
     if (!info?.ok) throw Error(info?.error || "Native detector unavailable");
+    const tiles = info.tiles === true;
     const box = document.createElement("canvas");
     box.width = box.height = size;
     const ctx = box.getContext("2d");
@@ -618,6 +632,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       backend: "native",
       ep: String(info.ep || "coreml"),
       warmMs: Math.round(info.ms || 0),
+      tiles,
+      side: tiles ? TILE_SIDE : 0,
       get closed() {
         return !open;
       },
@@ -626,12 +642,24 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       },
       async detect(canvas2) {
         if (!open) throw Error("Detector unavailable");
-        const { width, height } = canvas2, scale = Math.min(size / width, size / height);
-        ctx.fillStyle = "rgb(114,114,114)";
-        ctx.fillRect(0, 0, size, size);
-        ctx.drawImage(canvas2, 0, 0, Math.round(width * scale), Math.round(height * scale));
-        const t = performance.now(), jpeg = box.toDataURL("image/jpeg", 0.9).split(",")[1];
-        const out = await within(bridge.postMessage({ kind: "frame", jpeg, scale }), 1e3);
+        const { width, height } = canvas2;
+        let scale;
+        if (tiles) {
+          scale = Math.min(1, TILE_SIDE / Math.max(width, height));
+          box.width = Math.round(width * scale);
+          box.height = Math.round(height * scale);
+          ctx.drawImage(canvas2, 0, 0, box.width, box.height);
+        } else {
+          scale = Math.min(size / width, size / height);
+          if (box.width !== size || box.height !== size) {
+            box.width = box.height = size;
+          }
+          ctx.fillStyle = "rgb(114,114,114)";
+          ctx.fillRect(0, 0, size, size);
+          ctx.drawImage(canvas2, 0, 0, Math.round(width * scale), Math.round(height * scale));
+        }
+        const t = performance.now(), jpeg = await jpegOf(box);
+        const out = await within(bridge.postMessage({ kind: "frame", jpeg, scale, tiles }), 1e3);
         times.push(performance.now() - t);
         if (times.length > 9) times.shift();
         if (Number.isFinite(out?.ms)) {
@@ -1102,7 +1130,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.56.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.57.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -1322,19 +1350,21 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     }
     return true;
   }
-  function forDetector(source, full) {
-    const frame = canvas(full ? 2 * W : source.width, full ? 2 * H : source.height);
+  function forDetector(source, full, side = 0) {
+    const fit = side ? Math.min(1, side / Math.max(source.width, source.height)) : 0;
+    const frame = side ? canvas(Math.round(source.width * fit), Math.round(source.height * fit)) : canvas(full ? 2 * W : source.width, full ? 2 * H : source.height);
     const ctx = frame.getContext("2d", { willReadFrequently: true });
     ctx.drawImage(source, 0, 0, frame.width, frame.height);
-    if (!ctx.getImageData) return full ? frame : source;
+    const own = full || side;
+    if (!ctx.getImageData) return own ? frame : source;
     let pixels2;
     try {
       pixels2 = ctx.getImageData(0, 0, frame.width, frame.height);
     } catch {
-      return full ? frame : source;
+      return own ? frame : source;
     }
     if (brighten(pixels2.data)) ctx.putImageData(pixels2, 0, 0);
-    else if (!full) return source;
+    else if (!own) return source;
     return frame;
   }
   function makeSampler() {
@@ -2267,7 +2297,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     let expired2 = false;
     const task = queue.then(async () => {
       if (expired2 || !valid()) return null;
-      const canvas2 = forDetector(source, full);
+      const canvas2 = forDetector(source, full, model.side || 0);
       const detections = await model.detect(canvas2, 20, 0.32);
       if (!valid() || expired2) return null;
       const all = detectionBoxes(detections, canvas2.width, canvas2.height, 0.32);
@@ -2768,6 +2798,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     label.click();
     label.remove?.();
   }
+  var nativeHaptic = () => globalThis.webkit?.messageHandlers?.carhudHaptic || null;
   function play(pattern, { after = false } = {}) {
     if (!pattern?.length || !hapticsOn()) return;
     const clock2 = performance.now();
@@ -2778,6 +2809,14 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     }
     stop();
     busyUntil = clock2 + end(pattern) + 120;
+    const app = nativeHaptic();
+    if (app) {
+      try {
+        app.postMessage({ kind: "play", pattern: pattern.map(([t, w]) => [t, w]) });
+        return;
+      } catch {
+      }
+    }
     if (navigator.vibrate) {
       const seq = [];
       let clock3 = 0;
@@ -2804,6 +2843,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     timers = [];
     busyUntil = 0;
     navigator.vibrate?.(0);
+    try {
+      nativeHaptic()?.postMessage({ kind: "stop" });
+    } catch {
+    }
   }
   function sonarStart() {
     if (sonar || !hapticsOn()) return;
@@ -6280,7 +6323,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         const capture = subject?.lock;
         const detailed = !!subject?.focusTap;
         const sameSampling = detailed || !!(subject && model.background);
-        source = freeze(video, sameSampling, model.background ? 400 : 320);
+        source = freeze(video, sameSampling, model.side || (model.background ? 400 : 320));
         if (!source) return;
         let boxes = await detect(model, source, sameSampling, live);
         if (!live() || !boxes) return;

@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-A89tlKK9TeEcb0vjfRR/gMrbg1qRXajE8cp5RqWrenc=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Car HUD detector check · 0.56.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-RiuqvZ7Hql0c788FgfPe/PnahgBUYhePxVUgsYUmdRM=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Car HUD detector check · 0.57.0-lab.1</title>
 <style>body{font:16px -apple-system,system-ui,sans-serif;background:#0c1014;color:#e9fbff;padding:20px}button{font-size:18px;padding:12px 18px;border-radius:10px}pre{white-space:pre-wrap;font-size:15px}</style>
 </head><body><h1>Detector check</h1><p>Runs the real car detector once under the app's security policy. No camera.</p>
 <button id="go" type="button">Run check</button><pre id="out"></pre><script>
@@ -58,19 +58,21 @@
     }
     return true;
   }
-  function forDetector(source, full) {
-    const frame = canvas(full ? 2 * W : source.width, full ? 2 * H : source.height);
+  function forDetector(source, full, side = 0) {
+    const fit = side ? Math.min(1, side / Math.max(source.width, source.height)) : 0;
+    const frame = side ? canvas(Math.round(source.width * fit), Math.round(source.height * fit)) : canvas(full ? 2 * W : source.width, full ? 2 * H : source.height);
     const ctx = frame.getContext("2d", { willReadFrequently: true });
     ctx.drawImage(source, 0, 0, frame.width, frame.height);
-    if (!ctx.getImageData) return full ? frame : source;
+    const own = full || side;
+    if (!ctx.getImageData) return own ? frame : source;
     let pixels;
     try {
       pixels = ctx.getImageData(0, 0, frame.width, frame.height);
     } catch {
-      return full ? frame : source;
+      return own ? frame : source;
     }
     if (brighten(pixels.data)) ctx.putImageData(pixels, 0, 0);
-    else if (!full) return source;
+    else if (!own) return source;
     return frame;
   }
 
@@ -583,11 +585,25 @@
   var times = [];
   var models = [];
   var nativeBridge = () => globalThis.webkit?.messageHandlers?.carhudDetect || null;
+  var TILE_SIDE = 832;
+  async function jpegOf(canvas2) {
+    if (canvas2.toBlob) {
+      const blob = await new Promise((ok) => canvas2.toBlob(ok, "image/jpeg", 0.9));
+      if (blob) {
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        let text = "";
+        for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+        return btoa(text);
+      }
+    }
+    return canvas2.toDataURL("image/jpeg", 0.9).split(",")[1];
+  }
   async function startNativeDetector({ size = NATIVE_SIZE, bridge = nativeBridge(), loadMs = 15e3 } = {}) {
     if (!bridge) throw Error("Native detector unavailable");
     const within = (task, ms) => Promise.race([task, new Promise((_, no) => setTimeout(() => no(Error("Native detector timed out")), ms))]);
     const info = await within(bridge.postMessage({ kind: "init", size }), loadMs);
     if (!info?.ok) throw Error(info?.error || "Native detector unavailable");
+    const tiles = info.tiles === true;
     const box = document.createElement("canvas");
     box.width = box.height = size;
     const ctx = box.getContext("2d");
@@ -597,6 +613,8 @@
       backend: "native",
       ep: String(info.ep || "coreml"),
       warmMs: Math.round(info.ms || 0),
+      tiles,
+      side: tiles ? TILE_SIDE : 0,
       get closed() {
         return !open;
       },
@@ -605,12 +623,24 @@
       },
       async detect(canvas2) {
         if (!open) throw Error("Detector unavailable");
-        const { width, height } = canvas2, scale = Math.min(size / width, size / height);
-        ctx.fillStyle = "rgb(114,114,114)";
-        ctx.fillRect(0, 0, size, size);
-        ctx.drawImage(canvas2, 0, 0, Math.round(width * scale), Math.round(height * scale));
-        const t = performance.now(), jpeg = box.toDataURL("image/jpeg", 0.9).split(",")[1];
-        const out2 = await within(bridge.postMessage({ kind: "frame", jpeg, scale }), 1e3);
+        const { width, height } = canvas2;
+        let scale;
+        if (tiles) {
+          scale = Math.min(1, TILE_SIDE / Math.max(width, height));
+          box.width = Math.round(width * scale);
+          box.height = Math.round(height * scale);
+          ctx.drawImage(canvas2, 0, 0, box.width, box.height);
+        } else {
+          scale = Math.min(size / width, size / height);
+          if (box.width !== size || box.height !== size) {
+            box.width = box.height = size;
+          }
+          ctx.fillStyle = "rgb(114,114,114)";
+          ctx.fillRect(0, 0, size, size);
+          ctx.drawImage(canvas2, 0, 0, Math.round(width * scale), Math.round(height * scale));
+        }
+        const t = performance.now(), jpeg = await jpegOf(box);
+        const out2 = await within(bridge.postMessage({ kind: "frame", jpeg, scale, tiles }), 1e3);
         times.push(performance.now() - t);
         if (times.length > 9) times.shift();
         if (Number.isFinite(out2?.ms)) {
@@ -820,7 +850,7 @@
     let expired = false;
     const task = queue.then(async () => {
       if (expired || !valid()) return null;
-      const canvas2 = forDetector(source, full);
+      const canvas2 = forDetector(source, full, model.side || 0);
       const detections = await model.detect(canvas2, 20, 0.32);
       if (!valid() || expired) return null;
       const all = detectionBoxes(detections, canvas2.width, canvas2.height, 0.32);
