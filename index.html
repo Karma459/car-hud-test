@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-tSQ7Din55EWwCqpYrbCnuP/0nHzJ4G6w8O9RuUcOT1U=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.54.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-GQMCzb9zTsUpNi2a6Zas5zW8v5xUR5P+ZLmyGmgWAcQ=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.55.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -449,7 +449,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.54.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.55.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -588,7 +588,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.54.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.55.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -764,14 +764,23 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       if (auto) return { reason: "ambiguous" };
       hits.sort((a, b) => b.y + b.h - (a.y + a.h) || area(b) - area(a));
       const [near, far] = hits, gap = near.y + near.h - (far.y + far.h);
-      if (gap < 0.04 * H && area(near) < 1.35 * area(far)) return { reason: "ambiguous", choices: hits };
-      return inspectBox(boxes, near, auto);
+      if (gap < 0.04 * H && area(near) < 1.35 * area(far)) {
+        const depth = (b) => Math.max(Math.abs(point.x - b.x - b.w / 2) / (b.w / 2), Math.abs(point.y - b.y - b.h / 2) / (b.h / 2));
+        const [first, second] = [...hits].sort((a, b) => depth(a) - depth(b));
+        if (depth(first) <= TAP[0] && depth(second) - depth(first) >= TAP[1]) return inspectBox(boxes, first, auto, MINOR_SHARE, deepTap(first, point, auto));
+        return { reason: "ambiguous", choices: hits };
+      }
+      return inspectBox(boxes, near, auto, MINOR_SHARE, deepTap(near, point, auto));
     }
     if (!hits.length && !auto) {
       const near = boxes.filter((b) => b.kind !== "person" && contains({ x: b.x - 0.06 * b.w, y: b.y - 0.06 * b.h, w: 1.12 * b.w, h: 1.12 * b.h }, point));
       if (near.length === 1) return inspectBox(boxes, near[0], auto);
     }
-    return inspectBox(boxes, hits[0], auto);
+    return inspectBox(boxes, hits[0], auto, MINOR_SHARE, deepTap(hits[0], point, auto));
+  }
+  function deepTap(box, point, auto) {
+    if (auto || !box || !TAP[2]) return false;
+    return Math.max(Math.abs(point.x - box.x - box.w / 2) / (box.w / 2), Math.abs(point.y - box.y - box.h / 2) / (box.h / 2)) <= TAP[2];
   }
   function samePosition(previous, next, strict = false) {
     const a = center(previous), b = center(next), ratio = area(next) / area(previous);
@@ -779,6 +788,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     return strict ? delta <= 0.1 && ratio >= 0.79 && ratio <= 1.26 && overlap(previous, next) >= 0.69 : delta <= SAME[0] && ratio >= SAME[1] && ratio <= SAME[2] && overlap(previous, next) >= SAME[3];
   }
   var SAME = globalThis.__hudSame || [0.4, 0.55, 1.8, 0.35];
+  var TAP = globalThis.__hudTap || [0.6, 0.3, 0.5];
   function followBox(previous, boxes) {
     const matches = boxes.filter((b) => b.kind !== "person" && samePosition(previous, b));
     if (!matches.length) return { reason: "empty" };
@@ -1084,7 +1094,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.54.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.55.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
