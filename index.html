@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-O+0W7ABp3tfAUvfeoevx/Dz99IHmVWM1deubBTxSHi4=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.61.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-gYV4X+JC/24o86ZoiO82RNEVgtlcop/cwPeMvK7fjIU=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.62.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -449,7 +449,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.61.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.62.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -590,7 +590,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.61.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.62.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -1132,7 +1132,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.61.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.62.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -2891,7 +2891,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     // v0.60, felt in the iPhone app (Safari pages can't play script haptics on iOS 26.5):
     // a heartbeat while a lock rides through missed passes: two short rumbles, lub-dub (app 0.4),
     // two soft ticks in older apps. The third number is a rumble length in ms.
-    strain: [[0, 0.7, 45], [140, 0.45, 35]]
+    strain: [[0, 0.7, 45], [140, 0.45, 35]],
+    // v0.62: the car spelled its own name (or VIN): two sharp knocks and a settle. A fact, not a guess.
+    fact: [[0, 2.4], [70, 2.4], [190, 0.8, 90]]
   };
   function answerPattern(tier) {
     const sig = RARITY[tier];
@@ -3831,6 +3833,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       },
       get votes() {
         return votes;
+      },
+      // v0.62: one generation's mean score (null: no votes), so a read model can pick its generation.
+      genScore(g) {
+        return votes ? sum[g] / votes : null;
       },
       // v0.50: the pack's mean score for a make/model's best generation (null: unknown or no votes).
       score(make, model) {
@@ -5024,8 +5030,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       mag += values[j] * values[j];
     }
     if (mag < 6 * 6 * SIZE2) return null;
-    const norm2 = Math.sqrt(mag);
-    for (let j = 0; j < SIZE2; j++) values[j] /= norm2;
+    const norm3 = Math.sqrt(mag);
+    for (let j = 0; j < SIZE2; j++) values[j] /= norm3;
     return values;
   }
   function correlation(frame, box, template, buffer) {
@@ -6072,6 +6078,193 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     };
   }
 
+  // src/app/reader.mjs
+  var READ_EVERY_MS = 800;
+  var READ_TWICE = 2;
+  var readBridge = () => globalThis.webkit?.messageHandlers?.carhudRead || null;
+  var norm2 = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  var BADGES = /* @__PURE__ */ new Set([
+    "LT",
+    "LTZ",
+    "LS",
+    "RST",
+    "Z71",
+    "ZR2",
+    "SS",
+    "RS",
+    "SLT",
+    "SLE",
+    "AT4",
+    "DENALI",
+    "TRD",
+    "SR5",
+    "SR",
+    "XLE",
+    "XSE",
+    "LE",
+    "SE",
+    "XLT",
+    "LARIAT",
+    "KINGRANCH",
+    "PLATINUM",
+    "LIMITED",
+    "TITANIUM",
+    "RAPTOR",
+    "TREMOR",
+    "SPORT",
+    "TOURING",
+    "EXL",
+    "EX",
+    "LX",
+    "HYBRID",
+    "PLUGINHYBRID",
+    "4X4",
+    "4WD",
+    "AWD",
+    "HEMI",
+    "SRT",
+    "SXT",
+    "GT",
+    "RT",
+    "TRAILHAWK",
+    "RUBICON",
+    "SAHARA",
+    "OVERLAND",
+    "LAREDO",
+    "SUMMIT",
+    "BIGHORN",
+    "LONGHORN",
+    "LARAMIE",
+    "REBEL",
+    "PREMIUM",
+    "PRESTIGE",
+    "SV",
+    "SL",
+    "PRO4X",
+    "NISMO",
+    "TURBO",
+    "ECOBOOST",
+    "DIESEL",
+    "DURAMAX",
+    "POWERSTROKE",
+    "CUMMINS",
+    "V6",
+    "V8",
+    "HIGHCOUNTRY",
+    "TRAILBOSS",
+    "WILDTRAK",
+    "BADLANDS",
+    "SEL",
+    "TYPER",
+    "SI",
+    "STLINE",
+    "SLINE",
+    "MSPORT",
+    "AMG",
+    "QUATTRO",
+    "XDRIVE",
+    "4MATIC",
+    "ELECTRIC",
+    "EV",
+    "ESPORT"
+  ]);
+  var WEAK = /* @__PURE__ */ new Set(["ONE", "CAR", "VAN", "CUB", "FOX", "GO", "SOUL", "SPORT", "ELECTRIC", "CITY", "CLASSIC", "SPECIAL", "CUSTOM", "DELUXE", "STANDARD", "SERIES"]);
+  function modelWords(gens) {
+    const models2 = /* @__PURE__ */ new Map(), makes2 = /* @__PURE__ */ new Map();
+    for (const g of gens || []) {
+      makes2.set(norm2(g.make), g.make);
+      const first = String(g.model || "").trim().split(/\s+/)[0], key2 = norm2(first);
+      if (key2.length < 3 || WEAK.has(key2) || BADGES.has(key2) || /^\d+$/.test(key2)) continue;
+      const list = models2.get(key2) || [];
+      if (!list.some((m) => m.make === g.make && m.model === first)) list.push({ make: g.make, model: first });
+      models2.set(key2, list);
+    }
+    return { models: models2, makes: makes2 };
+  }
+  function parseReads(reply, dict) {
+    const out = { vin: null, models: [], makes: [], badges: [] };
+    const texts = [...(reply?.lines || []).map((l) => String(l.text || "")), ...(reply?.codes || []).map((c) => String(c.payload || ""))];
+    for (const raw of texts) {
+      const flat = norm2(raw).replace(/O/g, "0").replace(/[IQ]/g, (m) => m === "I" ? "1" : "0");
+      for (let i = 0; i + 17 <= flat.length && !out.vin; i++) {
+        const v = flat.slice(i, i + 17);
+        if (validVin(v)) out.vin = v;
+      }
+      const words2 = String(raw).toUpperCase().split(/[^A-Z0-9-]+/).filter(Boolean);
+      for (let i = 0; i <= words2.length; i++) {
+        for (const w of i === words2.length ? [words2.join("")] : [words2[i], words2[i] + (words2[i + 1] || "")]) {
+          const k = norm2(w);
+          if (!k) continue;
+          if (BADGES.has(k) && !out.badges.includes(k)) out.badges.push(k);
+          if (dict?.makes.has(k) && !out.makes.includes(dict.makes.get(k))) out.makes.push(dict.makes.get(k));
+          for (const m of dict?.models.get(k) || []) if (!out.models.some((x) => x.make === m.make && x.model === m.model)) out.models.push(m);
+        }
+      }
+    }
+    return out;
+  }
+  function createReads() {
+    const seen = /* @__PURE__ */ new Map();
+    let vin2 = null, makes2 = /* @__PURE__ */ new Set(), badges = /* @__PURE__ */ new Set(), reads = 0;
+    return {
+      add(r) {
+        reads++;
+        if (r.vin) vin2 = r.vin;
+        for (const m of r.makes) makes2.add(m);
+        for (const b of r.badges) badges.add(b);
+        for (const m of r.models) {
+          const k = m.make + "|" + m.model;
+          seen.set(k, { ...m, n: (seen.get(k)?.n || 0) + 1 });
+        }
+      },
+      get vin() {
+        return vin2;
+      },
+      get badges() {
+        return [...badges];
+      },
+      get reads() {
+        return reads;
+      },
+      // The model the car spells out, or null. Two models read (a sign behind the car): the one with the
+      // car's own make wins, else nothing.
+      model() {
+        let ok = [...seen.values()].filter((m) => m.n >= READ_TWICE);
+        if (ok.length > 1 && makes2.size) ok = ok.filter((m) => makes2.has(m.make));
+        return ok.length === 1 ? ok[0] : null;
+      }
+    };
+  }
+  function readText(reads, world, worldVote) {
+    const m = reads?.model();
+    if (!m) return "";
+    let gen = null, best = -Infinity;
+    if (world && worldVote?.votes) {
+      for (let g = 0; g < world.gens.length; g++) {
+        const x = world.gens[g];
+        if (x.make === m.make && norm2(x.model.split(/\s+/)[0]) === norm2(m.model)) {
+          const s = worldVote.genScore?.(g) ?? -Infinity;
+          if (s > best) {
+            best = s;
+            gen = x;
+          }
+        }
+      }
+    }
+    const years = gen?.years ? gen.years.replace("-", "–") + " " : "";
+    const trim = reads.badges.filter((b) => !["4X4", "4WD", "AWD", "V6", "V8"].includes(b)).slice(0, 2).join(" ");
+    return `✓ ${years}${m.make} ${m.model}${trim ? " " + trim : ""} · read`;
+  }
+  async function readPicture(jpegDataUrl, bridge2 = readBridge()) {
+    if (!bridge2 || !jpegDataUrl) return null;
+    try {
+      const reply = await bridge2.postMessage({ kind: "read", jpeg: jpegDataUrl.split(",")[1] });
+      return reply?.ok ? reply : null;
+    } catch {
+      return null;
+    }
+  }
+
   // src/app/scanner.mjs
   var noUpload = {
     miss: "Car detected outside your tap. Tap the middle of the body.",
@@ -6203,7 +6396,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         });
       }
     });
-    let lot = null, world = null, lotLoading = null;
+    const READ_MIN_W = 0.22;
+    let lot = null, world = null, lotLoading = null, readWords = null;
+    const words2 = () => world ? readWords ||= modelWords(world.gens) : null;
     function showLot(subject) {
       let line = "";
       if (subject === active) {
@@ -6211,7 +6406,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         if (lv?.level === "car" && !colorFits(lv.car, subject.colors, colorClash)) lv = null;
         const car = lv?.level === "car" ? lv.car : null;
         const doubt = !!(car && subject.world?.disagrees(car.make, car.model));
-        line = lv && lotText(lv, doubt) || subject.world && worldText(subject.world.verdict()) || "";
+        line = readText(subject.reads, world, subject.world) || // v0.62: what the car spells out beats looks
+        lv && lotText(lv, doubt) || subject.world && worldText(subject.world.verdict()) || "";
       }
       text("tag-lot", line);
       el("tag-lot").hidden = !line;
@@ -6687,6 +6883,21 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
               showLot(subject);
             });
           }
+          if (readBridge() && !subject.readAsking && now2() - (subject.readAt ?? -Infinity) >= READ_EVERY_MS && next.lock.latest.box.w >= W * READ_MIN_W) {
+            subject.readAt = now2();
+            subject.readAsking = true;
+            const full = freeze(video), image = full && encodeCrop(full, next.lock.latest.box);
+            if (full) full.width = 0;
+            readPicture(image).then((reply) => {
+              subject.readAsking = false;
+              if (!reply || subject !== active) return;
+              const before = !!(subject.reads?.model() || subject.reads?.vin);
+              (subject.reads ||= createReads()).add(parseReads(reply, words2()));
+              if (!before && (subject.reads.model() || subject.reads.vin)) buzz("fact");
+              if (subject.reads.vin && el("vin") && !el("vin").value) el("vin").value = subject.reads.vin;
+              showLot(subject);
+            });
+          }
           if (liveMode && !subject.searching && (subject.car || subject.remembered) && !selected) {
             const c = center(subject.lock.latest.box);
             const away = Math.abs(c.x - W / 2) > W * 0.34 || Math.abs(c.y - H / 2) > H * 0.34;
@@ -6807,7 +7018,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       try {
         const image = encodeCrop(full, { x: 8, y: 55, w: 144, h: 90 });
         full.width = 0;
-        const vin2 = image && await readVin(mode, image, controller);
+        const native = image && readBridge() ? parseReads(await readPicture(image), null).vin : null;
+        const vin2 = native || image && await readVin(mode, image, controller);
         if (serial !== sequence || active) {
           vinHud(null);
           return;
