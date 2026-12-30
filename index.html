@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-oNroOJ8anaObQ8Vc5R7DvPBraqd4itFVLRBRtVHyJAA=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.60.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-O+0W7ABp3tfAUvfeoevx/Dz99IHmVWM1deubBTxSHi4=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.61.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -449,7 +449,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.60.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.61.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -590,7 +590,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.60.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.61.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -1132,7 +1132,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.60.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.61.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -1155,11 +1155,15 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   var canvas = null;
   var ctx = null;
   var onStop = null;
+  var camera = null;
+  function setCameraInfo(info) {
+    camera = info || null;
+  }
   function recordStart(meta = {}, stopped = null) {
     const b = bridge();
     if (!b || on) return false;
     try {
-      b.postMessage({ kind: "start", meta: JSON.stringify({ ...meta, w: W, h: H, started: (/* @__PURE__ */ new Date()).toISOString() }) });
+      b.postMessage({ kind: "start", meta: JSON.stringify({ ...meta, w: W, h: H, camera, version: 2, started: (/* @__PURE__ */ new Date()).toISOString() }) });
     } catch {
       return false;
     }
@@ -1171,7 +1175,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   }
   var recording = () => on;
   var recordedPasses = () => passes;
-  function recordPass({ at: at2, frame, boxes, lock, gyro, fps, detector }) {
+  function recordPass({ at: at2, frame, boxes, lock, gyro, fps, detector, tilt = null, turned = 0 }) {
     if (!on) return;
     if (performance.now() - startedAt > RECORD_MAX_MS) return recordStop();
     let jpeg = null;
@@ -1193,7 +1197,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       jpeg,
       boxes: (boxes || []).map((b) => [r(b.x), r(b.y), r(b.w), r(b.h), b.kind, Math.round((b.score ?? 0) * 1e3) / 1e3]),
       lock: lock ? [r(lock.x), r(lock.y), r(lock.w), r(lock.h)] : null,
-      gyro: gyro || []
+      gyro: gyro || [],
+      tilt,
+      turned
     };
     try {
       bridge().postMessage({ kind: "line", text: JSON.stringify(line) });
@@ -3271,6 +3277,17 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     }
     const stopTracks = (source) => source?.getTracks().forEach((t) => t.stop());
     let zoom = 1, zoomTrack = null;
+    function describe() {
+      const s = zoomTrack?.getSettings?.() || {};
+      setCameraInfo(zoomTrack ? {
+        width: s.width ?? null,
+        height: s.height ?? null,
+        fps: s.frameRate ?? null,
+        zoom: s.zoom ?? null,
+        step: zoom,
+        shown: [video.videoWidth, video.videoHeight]
+      } : null);
+    }
     function showZoom(z, native) {
       const button = el("zoom");
       button.textContent = z + "×";
@@ -3291,6 +3308,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       }
       setViewZoom(z, native);
       zoom = z;
+      describe();
       showZoom(z, native);
       if (!quiet2) scanner2.zoomed?.(z);
     }
@@ -3326,6 +3344,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       text("camera", "Start Camera");
       el("camera").disabled = false;
       recordButton(false);
+      setCameraInfo(null);
       stage("off");
       status(message);
     }
@@ -3373,6 +3392,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         text("camera", "Stop Camera");
         el("camera").disabled = false;
         recordButton(true);
+        describe();
         stage("loading");
         status("Loading local car detection…");
         const model = await loadDetector();
@@ -3553,9 +3573,15 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   var MIN_TURN = 0.15;
   function createGyro(target = globalThis) {
     let samples = [], listening = false, events = 0, firstEvent = 0;
+    let gravity = [];
     const fit = [newFit(), newFit()];
     function onMotion(e) {
-      const r = e.rotationRate;
+      const g = e.accelerationIncludingGravity, r = e.rotationRate;
+      if (g && Number.isFinite(g.x) && Number.isFinite(g.y) && Number.isFinite(g.z)) {
+        const at3 = e.timeStamp || performance.now();
+        gravity.push([at3, g.x, g.y, g.z]);
+        while (gravity.length && at3 - gravity[0][0] > KEEP_MS2) gravity.shift();
+      }
       if (!r || !Number.isFinite(r.beta) || !Number.isFinite(r.gamma)) return;
       const at2 = e.timeStamp || performance.now();
       if (!events++) firstEvent = at2;
@@ -3580,6 +3606,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         target.removeEventListener?.("devicemotion", onMotion);
         listening = false;
         samples = [];
+        gravity = [];
       },
       // Rotation (degrees about each device axis) between two times, or null without data.
       turn(from, to) {
@@ -3604,6 +3631,14 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       // v0.60: the raw readings in a time window, [ms, alpha, beta, gamma deg/s], for the test recorder.
       between(from, to) {
         return samples.filter((s) => s.at > from && s.at <= to).map((s) => [Math.round(s.at), +s.a.toFixed(2), +s.b.toFixed(2), +s.g.toFixed(2)]);
+      },
+      // v0.61: which way is down at time `at`: the average reading including gravity over the last
+      // `span` ms, [x, y, z] in m/s^2 (device axes), or null. With the gyro this gives the phone's tilt,
+      // which turns where a tyre sits in the picture into a distance on flat ground (map the lot, H33).
+      tilt(at2, span = 250) {
+        const near = gravity.filter((s) => s[0] <= at2 && s[0] > at2 - span);
+        if (!near.length) return null;
+        return [1, 2, 3].map((i) => Math.round(near.reduce((a, s) => a + s[i], 0) / near.length * 100) / 100);
       },
       get rate() {
         return events > 1 ? Math.round(events / ((samples.at(-1)?.at - firstEvent) / 1e3 || 1)) : 0;
@@ -5547,7 +5582,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     };
     return !!n2(a) && n2(a) === n2(b);
   };
-  function verified3(camera2, decoded, vin2) {
+  function verified3(camera3, decoded, vin2) {
     const spec = (label2) => decoded.specs?.find(([k]) => k === label2)?.[1];
     const hp = spec("Output (hp)"), litres = spec("Engine (L)"), cyl = spec("Cylinders");
     const engine = litres ? Number(litres).toFixed(1) + " L" + (cyl ? " " + cyl + "-cyl" : "") : null;
@@ -5558,15 +5593,15 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       ...spec("Body") ? { body: spec("Body") } : {},
       ...spec("Transmission") ? { transmission: spec("Transmission") } : {}
     };
-    const keep = camera2 && rightModel(camera2, decoded) ? camera2 : null;
+    const keep = camera3 && rightModel(camera3, decoded) ? camera3 : null;
     return {
       ...decoded,
       source: "vin",
       vin: vin2,
-      ai: camera2?.ai ?? null,
+      ai: camera3?.ai ?? null,
       value: keep?.value ?? null,
       trim: spec("Trim") || spec("Series") || null,
-      guessed: camera2 ? labelFor(camera2) : null,
+      guessed: camera3 ? labelFor(camera3) : null,
       official: Object.keys(official),
       details: { ...keep?.details || {}, ...official }
     };
@@ -5623,8 +5658,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     const reset = document.getElementById("ai-score-reset");
     if (reset) reset.hidden = !rows.length;
   }
-  function scoreAis(camera2, decoded) {
-    if (camera2?.source !== "camera") return;
+  function scoreAis(camera3, decoded) {
+    if (camera3?.source !== "camera") return;
     const s = readScore();
     const mark = (ai, ok) => {
       if (!ai) return;
@@ -5632,8 +5667,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       s[ai].total++;
       if (ok) s[ai].right++;
     };
-    mark(camera2.ai, rightModel(camera2, decoded));
-    if (camera2.second) mark(camera2.second.ai, rightModel(camera2.second, decoded));
+    mark(camera3.ai, rightModel(camera3, decoded));
+    if (camera3.second) mark(camera3.second.ai, rightModel(camera3.second, decoded));
     try {
       localStorage.setItem(SCORE_KEY, JSON.stringify(s));
     } catch {
@@ -6504,7 +6539,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           }
           lastIds = boxes.map((b, i) => ({ box: b, id: ids[i] }));
           if (recording()) {
-            recordPass({ at: at2, frame, boxes, lock: subject?.lock?.latest?.box, gyro: gyro.between(recordAt, at2), fps: frames?.fps, detector: model?.backend });
+            recordPass({ at: at2, frame, boxes, lock: subject?.lock?.latest?.box, gyro: gyro.between(recordAt, at2), tilt: gyro.tilt(at2), turned: globalThis.screen?.orientation?.angle ?? globalThis.orientation ?? 0, fps: frames?.fps, detector: model?.backend });
           }
           recordAt = at2;
           if (!subject) {
@@ -7462,14 +7497,14 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 
   // src/app/main.mjs
   var scanner = createScanner();
-  var camera = createCamera(scanner);
+  var camera2 = createCamera(scanner);
   var vin = createVin(scanner);
   scanner.setVinReader((value) => vin.lookup(value, true));
   createControls(scanner);
   setupReceipt();
   setupHaptics();
   window.addEventListener("pagehide", () => {
-    camera.shutdown();
+    camera2.shutdown();
     vin.clear();
     scanner.clear();
     el("access").value = "";
