@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-LkJcJBaLoqpnDqsOfz49czIP7lTYMFPZn7ljdIkBXeQ=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.59.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-oNroOJ8anaObQ8Vc5R7DvPBraqd4itFVLRBRtVHyJAA=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.60.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -449,7 +449,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.59.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.60.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -509,7 +509,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     <div class="actions">
       <button id="copy-report" type="button" disabled>Copy details</button>
       <button id="clear-report" type="button" disabled>Clear details</button>
+      <button id="record-test" type="button" hidden>Record test</button>
     </div>
+    <p id="record-note" role="status" hidden></p>
     <textarea readonly hidden id="manual-copy" aria-label="Text to copy" rows="7" autocomplete="off" spellcheck="false"></textarea>
     <p id="copy-note" role="status"></p>
     <p>Scan times start at the last tap or hands-free scan. A failed local check shows its own duration. Local only tracks without requesting a name. Copy includes status, timing and image dimensions. It leaves out photos, vehicle names, locations and account details.</p>
@@ -588,7 +590,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.59.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.60.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -605,9 +607,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   var nativeModelMs = () => median(models);
   var nativeBridge = () => globalThis.webkit?.messageHandlers?.carhudDetect || null;
   var TILE_SIDE = 832;
-  async function jpegOf(canvas2) {
-    if (canvas2.toBlob) {
-      const blob = await new Promise((ok) => canvas2.toBlob(ok, "image/jpeg", 0.9));
+  async function jpegOf(canvas3) {
+    if (canvas3.toBlob) {
+      const blob = await new Promise((ok) => canvas3.toBlob(ok, "image/jpeg", 0.9));
       if (blob) {
         const bytes = new Uint8Array(await blob.arrayBuffer());
         let text2 = "";
@@ -615,17 +617,17 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         return btoa(text2);
       }
     }
-    return canvas2.toDataURL("image/jpeg", 0.9).split(",")[1];
+    return canvas3.toDataURL("image/jpeg", 0.9).split(",")[1];
   }
-  async function startNativeDetector({ size = NATIVE_SIZE, bridge = nativeBridge(), loadMs = 15e3 } = {}) {
-    if (!bridge) throw Error("Native detector unavailable");
+  async function startNativeDetector({ size = NATIVE_SIZE, bridge: bridge2 = nativeBridge(), loadMs = 15e3 } = {}) {
+    if (!bridge2) throw Error("Native detector unavailable");
     const within = (task, ms) => Promise.race([task, new Promise((_, no) => setTimeout(() => no(Error("Native detector timed out")), ms))]);
-    const info = await within(bridge.postMessage({ kind: "init", size }), loadMs);
+    const info = await within(bridge2.postMessage({ kind: "init", size }), loadMs);
     if (!info?.ok) throw Error(info?.error || "Native detector unavailable");
     const tiles = info.tiles === true;
     const box = document.createElement("canvas");
     box.width = box.height = size;
-    const ctx = box.getContext("2d");
+    const ctx2 = box.getContext("2d");
     let open = true;
     return {
       background: true,
@@ -640,26 +642,26 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       dispose() {
         open = false;
       },
-      async detect(canvas2) {
+      async detect(canvas3) {
         if (!open) throw Error("Detector unavailable");
-        const { width, height } = canvas2;
+        const { width, height } = canvas3;
         let scale;
         if (tiles) {
           scale = Math.min(1, TILE_SIDE / Math.max(width, height));
           box.width = Math.round(width * scale);
           box.height = Math.round(height * scale);
-          ctx.drawImage(canvas2, 0, 0, box.width, box.height);
+          ctx2.drawImage(canvas3, 0, 0, box.width, box.height);
         } else {
           scale = Math.min(size / width, size / height);
           if (box.width !== size || box.height !== size) {
             box.width = box.height = size;
           }
-          ctx.fillStyle = "rgb(114,114,114)";
-          ctx.fillRect(0, 0, size, size);
-          ctx.drawImage(canvas2, 0, 0, Math.round(width * scale), Math.round(height * scale));
+          ctx2.fillStyle = "rgb(114,114,114)";
+          ctx2.fillRect(0, 0, size, size);
+          ctx2.drawImage(canvas3, 0, 0, Math.round(width * scale), Math.round(height * scale));
         }
         const t = performance.now(), jpeg = await jpegOf(box);
-        const out = await within(bridge.postMessage({ kind: "frame", jpeg, scale, tiles }), 1e3);
+        const out = await within(bridge2.postMessage({ kind: "frame", jpeg, scale, tiles }), 1e3);
         times.push(performance.now() - t);
         if (times.length > 9) times.shift();
         if (Number.isFinite(out?.ms)) {
@@ -677,9 +679,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   var H = 200;
   var RETICLE = { x: W * 0.5, y: H * 0.56 };
   var wide = () => W > H;
-  function setWide(on) {
-    if (on === wide()) return false;
-    [W, H] = on ? [200, 160] : [160, 200];
+  function setWide(on2) {
+    if (on2 === wide()) return false;
+    [W, H] = on2 ? [200, 160] : [160, 200];
     RETICLE.x = W * 0.5;
     RETICLE.y = H * 0.56;
     return true;
@@ -1130,7 +1132,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.59.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.60.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -1142,6 +1144,75 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       ].filter(Boolean);
     }
   };
+
+  // src/app/recorder.mjs
+  var RECORD_MAX_MS = 18e4;
+  var bridge = () => globalThis.webkit?.messageHandlers?.carhudRecord || null;
+  var recorderAvailable = () => !!bridge();
+  var on = false;
+  var startedAt = 0;
+  var passes = 0;
+  var canvas = null;
+  var ctx = null;
+  var onStop = null;
+  function recordStart(meta = {}, stopped = null) {
+    const b = bridge();
+    if (!b || on) return false;
+    try {
+      b.postMessage({ kind: "start", meta: JSON.stringify({ ...meta, w: W, h: H, started: (/* @__PURE__ */ new Date()).toISOString() }) });
+    } catch {
+      return false;
+    }
+    on = true;
+    startedAt = performance.now();
+    passes = 0;
+    onStop = stopped;
+    return true;
+  }
+  var recording = () => on;
+  var recordedPasses = () => passes;
+  function recordPass({ at: at2, frame, boxes, lock, gyro, fps, detector }) {
+    if (!on) return;
+    if (performance.now() - startedAt > RECORD_MAX_MS) return recordStop();
+    let jpeg = null;
+    if (frame && globalThis.ImageData) {
+      if (!canvas) {
+        canvas = document.createElement("canvas");
+        canvas.width = W;
+        canvas.height = H;
+        ctx = canvas.getContext("2d");
+      }
+      ctx.putImageData(new ImageData(new Uint8ClampedArray(frame), W, H), 0, 0);
+      jpeg = canvas.toDataURL("image/jpeg", 0.8).split(",")[1];
+    }
+    const r = (v) => Math.round(v * 10) / 10;
+    const line = {
+      t: Math.round(at2),
+      fps,
+      detector,
+      jpeg,
+      boxes: (boxes || []).map((b) => [r(b.x), r(b.y), r(b.w), r(b.h), b.kind, Math.round((b.score ?? 0) * 1e3) / 1e3]),
+      lock: lock ? [r(lock.x), r(lock.y), r(lock.w), r(lock.h)] : null,
+      gyro: gyro || []
+    };
+    try {
+      bridge().postMessage({ kind: "line", text: JSON.stringify(line) });
+      passes++;
+    } catch {
+      recordStop();
+    }
+  }
+  function recordStop() {
+    if (!on) return;
+    on = false;
+    try {
+      bridge()?.postMessage({ kind: "stop" });
+    } catch {
+    }
+    const done = onStop;
+    onStop = null;
+    done?.(passes);
+  }
 
   // src/app/scan-flow.mjs
   var element = (id) => document.getElementById(id);
@@ -1162,7 +1233,45 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     receipt.clear();
     render();
   }
+  var recordTimer = null;
+  var recordFrom = 0;
+  function recordButton(cameraOn) {
+    const button = element("record-test"), note = element("record-note");
+    if (!button) return;
+    button.hidden = !recorderAvailable() || !cameraOn && !recording();
+    if (!cameraOn && recording()) recordStop();
+    if (!recording()) {
+      button.textContent = "Record test";
+    }
+    note.hidden = !note.textContent;
+  }
+  function recordTick() {
+    const s = Math.round((performance.now() - recordFrom) / 1e3), left = Math.max(0, Math.round(RECORD_MAX_MS / 1e3) - s);
+    element("record-test").textContent = "Stop recording · " + s + " s · " + recordedPasses() + " passes";
+    element("record-note").textContent = "Recording: walk past cars as usual. Stops by itself in " + left + " s.";
+    element("record-note").hidden = false;
+  }
+  function recordDone(passes2) {
+    clearInterval(recordTimer);
+    recordTimer = null;
+    element("record-test").textContent = "Record test";
+    element("record-note").textContent = passes2 ? "Saved " + passes2 + " passes. Send the file from the share sheet, or later from Files › On My iPhone › Car HUD." : "Nothing was recorded.";
+    element("record-note").hidden = false;
+  }
   function setupReceipt() {
+    element("record-test")?.addEventListener("click", () => {
+      if (recording()) {
+        recordStop();
+        return;
+      }
+      if (!recordStart({ app: document.documentElement.dataset.detector || "" }, recordDone)) return;
+      recordFrom = performance.now();
+      element("record-note").textContent = "";
+      recordTick();
+      recordTimer = setInterval(() => {
+        if (recording()) recordTick();
+      }, 1e3);
+    });
     element("clear-report").addEventListener("click", clearReceipt);
     element("copy-report").addEventListener("click", async () => {
       const content = receipt.lines().join("\n");
@@ -1313,7 +1422,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   }
 
   // src/app/frames.mjs
-  function canvas(w, h) {
+  function canvas2(w, h) {
     const el2 = document.createElement("canvas");
     el2.width = w;
     el2.height = h;
@@ -1328,7 +1437,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     if (!ready(video)) return null;
     const { w, h } = viewport(video.videoWidth, video.videoHeight);
     const scale = Math.min(1, (full ? 1920 : detectorSide) / Math.max(w, h));
-    const source = canvas(Math.round(w * scale), Math.round(h * scale));
+    const source = canvas2(Math.round(w * scale), Math.round(h * scale));
     drawCover(source, video);
     return source;
   }
@@ -1352,24 +1461,24 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   }
   function forDetector(source, full, side = 0) {
     const fit = side ? Math.min(1, side / Math.max(source.width, source.height)) : 0;
-    const frame = side ? canvas(Math.round(source.width * fit), Math.round(source.height * fit)) : canvas(full ? 2 * W : source.width, full ? 2 * H : source.height);
-    const ctx = frame.getContext("2d", { willReadFrequently: true });
-    ctx.drawImage(source, 0, 0, frame.width, frame.height);
+    const frame = side ? canvas2(Math.round(source.width * fit), Math.round(source.height * fit)) : canvas2(full ? 2 * W : source.width, full ? 2 * H : source.height);
+    const ctx2 = frame.getContext("2d", { willReadFrequently: true });
+    ctx2.drawImage(source, 0, 0, frame.width, frame.height);
     const own = full || side;
-    if (!ctx.getImageData) return own ? frame : source;
+    if (!ctx2.getImageData) return own ? frame : source;
     let pixels2;
     try {
-      pixels2 = ctx.getImageData(0, 0, frame.width, frame.height);
+      pixels2 = ctx2.getImageData(0, 0, frame.width, frame.height);
     } catch {
       return own ? frame : source;
     }
-    if (brighten(pixels2.data)) ctx.putImageData(pixels2, 0, 0);
+    if (brighten(pixels2.data)) ctx2.putImageData(pixels2, 0, 0);
     else if (!own) return source;
     return frame;
   }
   function makeSampler() {
-    const sample = canvas(W, H);
-    const ctx = sample.getContext("2d", { willReadFrequently: true });
+    const sample = canvas2(W, H);
+    const ctx2 = sample.getContext("2d", { willReadFrequently: true });
     return (source) => {
       if (sample.width !== W || sample.height !== H) {
         sample.width = W;
@@ -1378,8 +1487,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       if (source.tagName === "VIDEO") {
         if (!ready(source)) return null;
         drawCover(sample, source);
-      } else ctx.drawImage(source, 0, 0, W, H);
-      return ctx.getImageData(0, 0, W, H).data;
+      } else ctx2.drawImage(source, 0, 0, W, H);
+      return ctx2.getImageData(0, 0, W, H).data;
     };
   }
   function encodeCrop(source, rect, masks = []) {
@@ -1387,13 +1496,13 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     const w = rect.w * sx, h = rect.h * sy;
     for (const size of [960, 720, 540]) {
       const scale = Math.min(1, size / Math.max(w, h));
-      const out = canvas(Math.max(1, Math.floor(w * scale)), Math.max(1, Math.floor(h * scale)));
-      const ctx = out.getContext("2d"), k = out.width / rect.w;
-      ctx.drawImage(source, rect.x * sx, rect.y * sy, w, h, 0, 0, out.width, out.height);
-      const pixels2 = ctx.getImageData(0, 0, out.width, out.height);
-      if (brighten(pixels2.data)) ctx.putImageData(pixels2, 0, 0);
-      ctx.fillStyle = "#808080";
-      for (const m of masks) ctx.fillRect((m.x - rect.x) * k, (m.y - rect.y) * k, m.w * k, m.h * k);
+      const out = canvas2(Math.max(1, Math.floor(w * scale)), Math.max(1, Math.floor(h * scale)));
+      const ctx2 = out.getContext("2d"), k = out.width / rect.w;
+      ctx2.drawImage(source, rect.x * sx, rect.y * sy, w, h, 0, 0, out.width, out.height);
+      const pixels2 = ctx2.getImageData(0, 0, out.width, out.height);
+      if (brighten(pixels2.data)) ctx2.putImageData(pixels2, 0, 0);
+      ctx2.fillStyle = "#808080";
+      for (const m of masks) ctx2.fillRect((m.x - rect.x) * k, (m.y - rect.y) * k, m.w * k, m.h * k);
       for (const q of [0.8, 0.66, 0.54]) {
         const image = out.toDataURL("image/jpeg", q);
         if (image.startsWith("data:image/jpeg;base64,") && image.length <= MAX_IMAGE) return image;
@@ -1664,9 +1773,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           return !open;
         },
         dispose: () => close(),
-        detect(canvas2) {
-          const { width, height } = canvas2;
-          const pixels2 = canvas2.getContext("2d").getImageData(0, 0, width, height).data;
+        detect(canvas3) {
+          const { width, height } = canvas3;
+          const pixels2 = canvas3.getContext("2d").getImageData(0, 0, width, height).data;
           return ask({ kind: "frame", pixels: pixels2, width, height }, [pixels2.buffer], 1e3);
         }
       };
@@ -2088,9 +2197,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           return !open;
         },
         dispose: () => close(),
-        detect(canvas2) {
-          const { width, height } = canvas2;
-          const pixels2 = canvas2.getContext("2d").getImageData(0, 0, width, height).data;
+        detect(canvas3) {
+          const { width, height } = canvas3;
+          const pixels2 = canvas3.getContext("2d").getImageData(0, 0, width, height).data;
           return ask({ kind: "frame", pixels: pixels2, width, height }, [pixels2.buffer], 1e3);
         }
       };
@@ -2150,12 +2259,12 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       dispose() {
         current.dispose();
       },
-      async detect(canvas2, ...rest) {
+      async detect(canvas3, ...rest) {
         if (swap) {
           current = await swap;
           swap = null;
         }
-        const t = performance.now(), result = await current.detect(canvas2, ...rest);
+        const t = performance.now(), result = await current.detect(canvas3, ...rest);
         if (current === yolox) {
           times2.push(performance.now() - t);
           if (times2.length > 5) times2.shift();
@@ -2297,10 +2406,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     let expired2 = false;
     const task = queue.then(async () => {
       if (expired2 || !valid()) return null;
-      const canvas2 = forDetector(source, full, model.side || 0);
-      const detections = await model.detect(canvas2, 20, 0.32);
+      const canvas3 = forDetector(source, full, model.side || 0);
+      const detections = await model.detect(canvas3, 20, 0.32);
       if (!valid() || expired2) return null;
-      const all = detectionBoxes(detections, canvas2.width, canvas2.height, 0.32);
+      const all = detectionBoxes(detections, canvas3.width, canvas3.height, 0.32);
       const cars = all.filter((b) => b.kind !== "person");
       cars.people = all.filter((b) => b.kind === "person");
       return cars;
@@ -2713,9 +2822,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       }
     }).observe(document.body, { childList: true, subtree: true });
   }
-  function showSwitches(on) {
-    document.documentElement.dataset.haptics = on ? "on" : "off";
-    for (const pad of document.querySelectorAll(".hx-pad")) pad.toggleAttribute("switch", on);
+  function showSwitches(on2) {
+    document.documentElement.dataset.haptics = on2 ? "on" : "off";
+    for (const pad of document.querySelectorAll(".hx-pad")) pad.toggleAttribute("switch", on2);
   }
   var label = null;
   var timers = [];
@@ -2772,7 +2881,11 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       const p = at(accelerate(7, 170, 0.72, 40));
       return [...p, [end(p) + 70, 2]];
     })(),
-    liveOff: at(accelerate(6, 40, 1.45, 200))
+    liveOff: at(accelerate(6, 40, 1.45, 200)),
+    // v0.60, felt in the iPhone app (Safari pages can't play script haptics on iOS 26.5):
+    // a heartbeat while a lock rides through missed passes: two short rumbles, lub-dub (app 0.4),
+    // two soft ticks in older apps. The third number is a rumble length in ms.
+    strain: [[0, 0.7, 45], [140, 0.45, 35]]
   };
   function answerPattern(tier) {
     const sig = RARITY[tier];
@@ -2812,7 +2925,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     const app = nativeHaptic();
     if (app) {
       try {
-        app.postMessage({ kind: "play", pattern: pattern.map(([t, w]) => [t, w]) });
+        app.postMessage({ kind: "play", pattern: pattern.map(([t, w, d]) => d > 0 ? [t, w, d] : [t, w]) });
         return;
       } catch {
       }
@@ -2822,9 +2935,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       let clock3 = 0;
       for (const [t, w] of pattern) {
         if (seq.length) seq.push(Math.max(0, t - clock3));
-        const on = [0, 10, 22, 40][w] || 10;
-        seq.push(on);
-        clock3 = t + on;
+        const on2 = [0, 10, 22, 40][w] || 10;
+        seq.push(on2);
+        clock3 = t + on2;
       }
       navigator.vibrate(seq);
       return;
@@ -2837,6 +2950,28 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   }
   function buzz(kind, options) {
     play(PATTERNS[kind], options);
+  }
+  var quiet = () => performance.now() >= busyUntil;
+  var sweepId = null;
+  var sweepAt = -Infinity;
+  var strainAt = -Infinity;
+  function sweep(id, heightShare) {
+    const clock2 = performance.now();
+    if (id == null) {
+      sweepId = null;
+      return;
+    }
+    if (id === sweepId) return;
+    sweepId = id;
+    if (clock2 - sweepAt < 140 || !quiet()) return;
+    sweepAt = clock2;
+    play([[0, heightShare > 0.45 ? 1.6 : heightShare > 0.18 ? 1 : 0.45]]);
+  }
+  function strain() {
+    const clock2 = performance.now();
+    if (clock2 - strainAt < 700 || !quiet()) return;
+    strainAt = clock2;
+    buzz("strain");
   }
   function stop() {
     for (const t of timers) clearTimeout(t);
@@ -3144,7 +3279,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       video.classList.toggle("zoomed", z > 1 && !native);
       video.style.transform = z > 1 && !native ? `scale(${z})` : "";
     }
-    async function setZoom(z, quiet = false) {
+    async function setZoom(z, quiet2 = false) {
       const range = zoomTrack?.getCapabilities?.().zoom;
       let native = false;
       if (range && range.min <= 1 && range.max >= z) {
@@ -3157,13 +3292,13 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       setViewZoom(z, native);
       zoom = z;
       showZoom(z, native);
-      if (!quiet) scanner2.zoomed?.(z);
+      if (!quiet2) scanner2.zoomed?.(z);
     }
-    function orient(quiet = false) {
-      const on = innerWidth > innerHeight;
-      if (!setWide(on)) return;
-      document.documentElement.dataset.view = on ? "wide" : "tall";
-      if (!quiet && stream) scanner2.reoriented?.(on);
+    function orient(quiet2 = false) {
+      const on2 = innerWidth > innerHeight;
+      if (!setWide(on2)) return;
+      document.documentElement.dataset.view = on2 ? "wide" : "tall";
+      if (!quiet2 && stream) scanner2.reoriented?.(on2);
     }
     orient(true);
     addEventListener("resize", () => orient());
@@ -3190,6 +3325,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       el("intro").hidden = false;
       text("camera", "Start Camera");
       el("camera").disabled = false;
+      recordButton(false);
       stage("off");
       status(message);
     }
@@ -3236,6 +3372,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         el("zoom").hidden = false;
         text("camera", "Stop Camera");
         el("camera").disabled = false;
+        recordButton(true);
         stage("loading");
         status("Loading local car detection…");
         const model = await loadDetector();
@@ -3463,6 +3600,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       reset() {
         fit[0] = newFit();
         fit[1] = newFit();
+      },
+      // v0.60: the raw readings in a time window, [ms, alpha, beta, gamma deg/s], for the test recorder.
+      between(from, to) {
+        return samples.filter((s) => s.at > from && s.at <= to).map((s) => [Math.round(s.at), +s.a.toFixed(2), +s.b.toFixed(2), +s.g.toFixed(2)]);
       },
       get rate() {
         return events > 1 ? Math.round(events / ((samples.at(-1)?.at - firstEvent) / 1e3 || 1)) : 0;
@@ -4618,11 +4759,11 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   function textInView(video) {
     if (!video?.videoWidth) return null;
     strip ??= Object.assign(document.createElement("canvas"), { width: TEXT_W, height: TEXT_H });
-    const ctx = strip.getContext("2d", { willReadFrequently: true });
+    const ctx2 = strip.getContext("2d", { willReadFrequently: true });
     const vw = video.videoWidth, vh = video.videoHeight;
     const z = viewZoom(), sw = vw * 0.84 / z, sh = vh * 0.4 / z, sx = (vw - sw) / 2, sy = (vh - sh) / 2;
-    ctx.drawImage(video, sx, sy, sw, sh, 0, 0, TEXT_W, TEXT_H);
-    return textness(ctx.getImageData(0, 0, TEXT_W, TEXT_H).data);
+    ctx2.drawImage(video, sx, sy, sw, sh, 0, 0, TEXT_W, TEXT_H);
+    return textness(ctx2.getImageData(0, 0, TEXT_W, TEXT_H).data);
   }
 
   // src/app/picker.mjs
@@ -5789,7 +5930,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         });
         return e;
       },
-      resolve(e, car, quiet = false) {
+      resolve(e, car, quiet2 = false) {
         if (!e) return;
         e.pending = false;
         if (car) {
@@ -5809,7 +5950,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         const i = cars.indexOf(e);
         if (!e.car && i >= 0) drop(cars.splice(i, 1)[0]);
         render2();
-        if (!quiet) onResolved?.(e);
+        if (!quiet2) onResolved?.(e);
       },
       // v0.17: recently seen (dropped and re-tapped) -> loose match on colour and outline.
       // Older -> appearance, colour and outline must all agree, and only one car may match.
@@ -5923,6 +6064,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   var TAG_EVERY_MS = 450;
   var TAGS_AFTER_MS = 6e3;
   var TAG_MAX_VOTES = 8;
+  var TAG_CAR_GAP_MS = 600;
+  var tagEvery = () => nativeBridge() ? 250 : TAG_EVERY_MS;
+  var tagsAfter = () => nativeBridge() ? 1500 : TAGS_AFTER_MS;
   var BLIP_MS = 250;
   var MISS_PASSES = 8;
   var recoverable = /* @__PURE__ */ new Set(["geometry", "unmatched", "ambiguous", "changed", "empty", "weak", "small", "edge", "flat", "stale", "pan"]);
@@ -5934,11 +6078,11 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     let armed = false, aimSample = null, frames = null;
     let liveMode = false, offCenter = 0;
     const liveReady = () => liveMode && !!model && !!mode?.origin && budget.available && !pendingVin;
-    function setLive(on) {
-      liveMode = on;
-      el("live-toggle").setAttribute("aria-pressed", String(on));
-      if (!on && armed && !active) disarm();
-      status(on ? mode?.origin ? "Live mode on. Hold a car in the middle of the view." : "Live mode needs Live ID. Open ID setup." : "Live mode off. Tap a car to scan it.");
+    function setLive(on2) {
+      liveMode = on2;
+      el("live-toggle").setAttribute("aria-pressed", String(on2));
+      if (!on2 && armed && !active) disarm();
+      status(on2 ? mode?.origin ? "Live mode on. Hold a car in the middle of the view." : "Live mode needs Live ID. Open ID setup." : "Live mode off. Tap a car to scan it.");
     }
     el("live-toggle").setAttribute("aria-pressed", String(liveMode));
     el("live-toggle").addEventListener("click", () => {
@@ -6055,6 +6199,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       const vectors = await prints.embed(source, [box, ...rest]);
       return vectors ? samePrintCar(subject.prints, vectors[0], vectors.slice(1)) : null;
     }
+    let recordAt = 0;
     let roster = createRoster(), mot = createMot(), motPrints = /* @__PURE__ */ new Map(), carTags = /* @__PURE__ */ new Map(), tagAsking = false, tagAt = -Infinity, lastIds = [];
     const motReset = () => {
       mot = createMot();
@@ -6358,14 +6503,22 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
             if (p) motPrints.set(t.id, p);
           }
           lastIds = boxes.map((b, i) => ({ box: b, id: ids[i] }));
+          if (recording()) {
+            recordPass({ at: at2, frame, boxes, lock: subject?.lock?.latest?.box, gyro: gyro.between(recordAt, at2), fps: frames?.fps, detector: model?.backend });
+          }
+          recordAt = at2;
+          if (!subject) {
+            const aimed = lastIds.filter((x) => x.box.kind !== "person" && x.id != null && under(x.box)).sort((a, b) => area(a.box) - area(b.box))[0];
+            sweep(aimed ? aimed.id : null, aimed ? aimed.box.h / H : 0);
+          } else sweep(null);
           if (TAGS) {
-            if (!subject && prints.state !== "ready" && now2() - modelAt >= TAGS_AFTER_MS && boxes.some((b) => b.kind !== "person" && bigEnough(b))) prints.start();
+            if (!subject && prints.state !== "ready" && now2() - modelAt >= tagsAfter() && boxes.some((b) => b.kind !== "person" && bigEnough(b))) prints.start();
             const t0 = now2();
             for (const [id2, st] of carTags) if (t0 - (st.seen ?? 0) > 3e3) carTags.delete(id2);
             for (const { box, id: id2 } of lastIds) if (id2 != null && carTags.has(id2)) carTags.get(id2).seen = t0;
-            if ((lot || world) && prints.state === "ready" && !tagAsking && t0 - tagAt >= TAG_EVERY_MS && !picker.touching && !(subject && (subject.lotAsking || subject.printing || !subject.prints))) {
+            if ((lot || world) && prints.state === "ready" && !tagAsking && t0 - tagAt >= tagEvery() && !picker.touching && !(subject && (subject.lotAsking || subject.printing || !subject.prints))) {
               const mine = subject && !subject.searching ? subject.lock.latest.box : null;
-              const next = lastIds.filter(({ box, id: id2 }) => id2 != null && box.kind !== "person" && bigEnough(box) && !(mine && iou(box, mine) > 0.5) && (carTags.get(id2)?.n ?? 0) < TAG_MAX_VOTES).sort((p, q) => (carTags.get(p.id)?.at ?? -1) - (carTags.get(q.id)?.at ?? -1))[0];
+              const next = lastIds.filter(({ box, id: id2 }) => id2 != null && box.kind !== "person" && bigEnough(box) && !(mine && iou(box, mine) > 0.5) && (carTags.get(id2)?.n ?? 0) < TAG_MAX_VOTES && t0 - (carTags.get(id2)?.at ?? -Infinity) >= TAG_CAR_GAP_MS).sort((p, q) => (carTags.get(p.id)?.at ?? -1) - (carTags.get(q.id)?.at ?? -1))[0];
               if (next) {
                 const st = carTags.get(next.id) || { seen: t0 };
                 st.at = t0;
@@ -6418,6 +6571,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
             subject.missed = (subject.missed || 0) + 1;
             subject.missReason = trackLoss(next.reason || "empty", boxes);
             subject.missCheck = finished - at2;
+            strain();
             guard();
             return;
           }
@@ -6425,6 +6579,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           const missed = next.lock ? next.lock.paused : ["empty", "weak", "small"].includes(next.reason);
           if (missed && subject.badSince == null && (subject.missed || 0) < MISS_PASSES && at2 - subject.lock.latest.at < LOCK_TTL_MS) {
             subject.missed = (subject.missed || 0) + 1;
+            strain();
             subject.missReason = trackLoss(next.reason || "empty", boxes);
             subject.missCheck = finished - at2;
             guard();
@@ -6432,6 +6587,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           }
           if (!next.lock && next.why === "look" && subject.prints && prints.state === "ready" && subject.badSince == null && (subject.missed || 0) < MISS_PASSES && bigEnough(next.observation.box)) {
             subject.missed = (subject.missed || 0) + 1;
+            strain();
             subject.missReason = trackLoss(next.reason, boxes);
             subject.missCheck = finished - at2;
             if (!subject.asking) {
@@ -6913,7 +7069,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           historyEntry("Limit", "The second AI hit Cloudflare's daily AI limit. Scans are paused.");
         }
         const found = cameraEvidence(second?.car, result);
-        const keep = (quiet) => garage.resolve(memo2, found, quiet);
+        const keep = (quiet2) => garage.resolve(memo2, found, quiet2);
         if (!valid()) {
           keep(false);
           if (found && memo2) historyEntry(labelFor(found), "Reply arrived after the lock ended. Saved under Scanned cars.");
@@ -7101,9 +7257,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       el("live-setup").open = false;
       el("preview").scrollIntoView({ block: "center" });
     }
-    const choose = (on) => {
+    const choose = (on2) => {
       try {
-        localStorage.setItem("car-hud-id", on ? "on" : "off");
+        localStorage.setItem("car-hud-id", on2 ? "on" : "off");
       } catch {
       }
     };
