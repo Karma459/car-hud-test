@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-AxgV+zKqPu/0O8vOoUD6MndnpILLqMTbGgRQQXg1GnE=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.64.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-To5IBmDu5nxnoZgFxR7tGerHuPcYSXgZxb3HmB5WV7k=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.65.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -449,7 +449,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.64.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.65.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -590,7 +590,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.64.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.65.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -1132,7 +1132,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.64.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.65.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -3787,6 +3787,45 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     if (v.level === "model") return `LOT · ${v.model} ? ` + v.candidates.map((c) => `#${c.stock}`).join(" / ");
     return "";
   }
+  var WORLD_SURE_VOTES = 5;
+  var TWINS = [
+    ["Chevrolet Silverado", "GMC Sierra"],
+    ["Chevrolet Tahoe", "GMC Yukon"],
+    ["Chevrolet Suburban", "GMC Yukon"],
+    ["Chevrolet Colorado", "GMC Canyon"],
+    ["Chevrolet S10", "GMC Sonoma", "GMC S15"],
+    ["Chevrolet Blazer", "GMC Jimmy"],
+    ["Chevrolet Express", "GMC Savana"],
+    ["Chevrolet Trailblazer", "GMC Envoy"],
+    ["Chevrolet Camaro", "Pontiac Firebird"],
+    ["Chevrolet Equinox", "Pontiac Torrent"],
+    ["Ford Crown", "Mercury Grand"],
+    ["Ford Explorer", "Mercury Mountaineer", "Mazda Navajo"],
+    ["Ford Taurus", "Mercury Sable"],
+    ["Ford Escape", "Mercury Mariner", "Mazda Tribute"],
+    ["Ford Thunderbird", "Mercury Cougar"],
+    ["Ford Ranger", "Mazda B"],
+    ["Dodge Caravan", "Dodge Grand", "Plymouth Voyager", "Chrysler Town", "Chrysler Voyager"],
+    ["Dodge Neon", "Plymouth Neon"],
+    ["Dodge Durango", "Chrysler Aspen"],
+    ["Dodge Ram", "Ram"],
+    ["Scion FR", "Toyota 86", "Subaru BRZ"],
+    ["Honda Passport", "Isuzu Rodeo"],
+    ["Toyota Matrix", "Pontiac Vibe"],
+    ["Nissan Quest", "Mercury Villager"]
+  ];
+  var twinKey = (g) => (g.make + " " + g.model).toUpperCase().replace(/[^A-Z0-9 ]/g, "");
+  var twinGroup = (g) => {
+    const k = twinKey(g);
+    return TWINS.findIndex((t) => t.some((x) => k.startsWith(x.toUpperCase().replace(/[^A-Z0-9 ]/g, ""))));
+  };
+  function twins(a, b) {
+    if (!a || !b || a.make === b.make) return false;
+    const i = twinGroup(a);
+    if (i < 0 || i !== twinGroup(b)) return false;
+    const ya = String(a.years || "").match(/\d{4}/g) || [], yb = String(b.years || "").match(/\d{4}/g) || [];
+    return !ya.length || !yb.length || +ya[0] <= +yb[yb.length - 1] && +yb[0] <= +ya[ya.length - 1];
+  }
   var WORLD_SURE = 0.45;
   var WORLD_SURE_LEAD = 0.12;
   var WORLD_GUESS = 0.35;
@@ -3858,14 +3897,20 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       },
       verdict() {
         if (votes < WORLD_VOTES) return { level: "none", votes };
-        let a = -1, b = -1;
-        for (let g = 0; g < n2; g++) if (a < 0 || sum[g] > sum[a]) {
-          b = a;
-          a = g;
-        } else if (b < 0 || sum[g] > sum[b]) b = g;
-        const top = sum[a] / votes, lead = (sum[a] - sum[b]) / votes;
-        if (top >= WORLD_SURE && lead >= WORLD_SURE_LEAD) return { level: "sure", gen: world.gens[a], votes };
-        if (top >= WORLD_GUESS && lead >= WORLD_GUESS_LEAD) return { level: "guess", gen: world.gens[a], votes };
+        let a = -1;
+        for (let g = 0; g < n2; g++) if (a < 0 || sum[g] > sum[a]) a = g;
+        let b = -1, twin = null;
+        for (let g = 0; g < n2; g++) {
+          if (g === a) continue;
+          if (twins(world.gens[a], world.gens[g])) {
+            if ((sum[a] - sum[g]) / votes < WORLD_SURE_LEAD && (!twin || sum[g] > sum[twin.g])) twin = { g };
+            continue;
+          }
+          if (b < 0 || sum[g] > sum[b]) b = g;
+        }
+        const top = sum[a] / votes, lead = (sum[a] - sum[b]) / votes, other = twin ? world.gens[twin.g] : null;
+        if (top >= WORLD_SURE && lead >= WORLD_SURE_LEAD && votes >= WORLD_SURE_VOTES && !other) return { level: "sure", gen: world.gens[a], votes };
+        if (top >= WORLD_GUESS && lead >= WORLD_GUESS_LEAD) return { level: "guess", gen: world.gens[a], twin: other, votes };
         return { level: "none", votes };
       }
     };
@@ -3887,10 +3932,17 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     if (worldV?.level === "sure" || worldV?.level === "guess") return `≈ ${shortYears(worldV.gen.years)}${worldV.gen.model}${worldV.level === "guess" ? " ?" : ""}`;
     return null;
   }
-  function worldText(v) {
+  function worldText(v, makesRead = []) {
     if (v.level !== "sure" && v.level !== "guess") return "";
-    const g = v.gen;
-    return `≈ ${g.years ? g.years.replace("-", "–") + " " : ""}${g.make} ${g.model}${g.generation && !g.generation.startsWith("_") ? " (" + g.generation + ")" : ""}${v.level === "guess" ? " ?" : ""}`;
+    let g = v.gen, level = v.level;
+    if (v.twin) {
+      if (makesRead.includes(v.twin.make)) {
+        g = v.twin;
+        level = "sure";
+      } else if (makesRead.includes(g.make)) level = "sure";
+      else return `≈ ${g.years ? g.years.replace("-", "–") + " " : ""}${g.make} ${g.model} or ${v.twin.make} ${v.twin.model} ?`;
+    }
+    return `≈ ${g.years ? g.years.replace("-", "–") + " " : ""}${g.make} ${g.model}${g.generation && !g.generation.startsWith("_") ? " (" + g.generation + ")" : ""}${level === "guess" ? " ?" : ""}`;
   }
   var TIE_LEAD = 0.06;
   var TIE_VOTES = 2;
@@ -6252,6 +6304,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       get badges() {
         return [...badges];
       },
+      get makes() {
+        return [...makes2];
+      },
+      // v0.65: settles badge twins
       get reads() {
         return reads;
       },
@@ -6436,7 +6492,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         const car = lv?.level === "car" ? lv.car : null;
         const doubt = !!(car && subject.world?.disagrees(car.make, car.model));
         line = readText(subject.reads, world, subject.world) || // v0.62: what the car spells out beats looks
-        lv && lotText(lv, doubt) || subject.world && worldText(subject.world.verdict()) || "";
+        lv && lotText(lv, doubt) || subject.world && worldText(subject.world.verdict(), subject.reads?.makes || []) || "";
       }
       text("tag-lot", line);
       el("tag-lot").hidden = !line;
