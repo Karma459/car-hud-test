@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-gYV4X+JC/24o86ZoiO82RNEVgtlcop/cwPeMvK7fjIU=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.62.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-mykVoe1hYSrwsxznbyBEm2r7xEE/3xs8B6BsMIi/fXM=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.63.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -449,7 +449,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.62.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.63.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -590,7 +590,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.62.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.63.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -1132,7 +1132,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.62.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.63.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -2021,7 +2021,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     [GPU_BUNDLE, "c90275ffcd0e74e8929f527840ce9339399bfd45f11a74887e4b81a893907b70"],
     [GPU_WASM, "ca319e9539cd0f1e291cf56074760121eaf39650f5dbf84b6e52c07f4b2944ec"]
   ]);
-  function yoloxBoxes(out, rows, size, scale, minScore = 0.25, keep = 20) {
+  function yoloxBoxes(out, rows, size, scale, minScore = 0.25, keep2 = 20) {
     const CLS = { 0: "person", 2: "car", 5: "bus", 7: "truck" }, C = 85, found = [];
     let row = 0;
     for (const stride of [8, 16, 32]) {
@@ -2052,7 +2052,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       const person = d.class === "person";
       if (kept.some((k) => k.class === "person" === person && iou2(k.bbox, d.bbox) > 0.45)) continue;
       kept.push(d);
-      if (kept.length >= keep) break;
+      if (kept.length >= keep2) break;
     }
     return kept;
   }
@@ -3035,12 +3035,12 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     const start = performance.now(), ms = 420;
     const step2 = (t) => {
       if (job !== decrypting) return;
-      const done = Math.min(1, (t - start) / ms), keep = Math.floor(label2.length * done);
+      const done = Math.min(1, (t - start) / ms), keep2 = Math.floor(label2.length * done);
       if (done >= 1) {
         markedName(id, label2);
         return;
       }
-      target.textContent = label2.slice(0, keep) + [...label2.slice(keep)].map((c) => c === " " ? " " : GLYPHS[Math.random() * GLYPHS.length | 0]).join("");
+      target.textContent = label2.slice(0, keep2) + [...label2.slice(keep2)].map((c) => c === " " ? " " : GLYPHS[Math.random() * GLYPHS.length | 0]).join("");
       requestAnimationFrame(step2);
     };
     requestAnimationFrame(step2);
@@ -5599,17 +5599,17 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       ...spec("Body") ? { body: spec("Body") } : {},
       ...spec("Transmission") ? { transmission: spec("Transmission") } : {}
     };
-    const keep = camera3 && rightModel(camera3, decoded) ? camera3 : null;
+    const keep2 = camera3 && rightModel(camera3, decoded) ? camera3 : null;
     return {
       ...decoded,
       source: "vin",
       vin: vin2,
       ai: camera3?.ai ?? null,
-      value: keep?.value ?? null,
+      value: keep2?.value ?? null,
       trim: spec("Trim") || spec("Series") || null,
       guessed: camera3 ? labelFor(camera3) : null,
       official: Object.keys(official),
-      details: { ...keep?.details || {}, ...official }
+      details: { ...keep2?.details || {}, ...official }
     };
   }
   var RECENT_MS = 20 * 1e3;
@@ -6082,7 +6082,36 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   var READ_EVERY_MS = 800;
   var READ_TWICE = 2;
   var readBridge = () => globalThis.webkit?.messageHandlers?.carhudRead || null;
-  var norm2 = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  var LOOKALIKE = {
+    "А": "A",
+    "В": "B",
+    "Е": "E",
+    "К": "K",
+    "М": "M",
+    "Н": "H",
+    "О": "O",
+    "Р": "P",
+    "С": "C",
+    "Т": "T",
+    "У": "Y",
+    "Х": "X",
+    "Α": "A",
+    "Β": "B",
+    "Ε": "E",
+    "Ζ": "Z",
+    "Η": "H",
+    "Ι": "I",
+    "Κ": "K",
+    "Μ": "M",
+    "Ν": "N",
+    "Ο": "O",
+    "Ρ": "P",
+    "Τ": "T",
+    "Υ": "Y",
+    "Χ": "X"
+  };
+  var latin = (s) => String(s || "").toUpperCase().replace(/[\u0370-\u04FF]/g, (c) => LOOKALIKE[c] || c);
+  var norm2 = (s) => latin(s).replace(/[^A-Z0-9]/g, "");
   var BADGES = /* @__PURE__ */ new Set([
     "LT",
     "LTZ",
@@ -6190,7 +6219,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         const v = flat.slice(i, i + 17);
         if (validVin(v)) out.vin = v;
       }
-      const words2 = String(raw).toUpperCase().split(/[^A-Z0-9-]+/).filter(Boolean);
+      const words2 = latin(raw).split(/[^A-Z0-9-]+/).filter(Boolean);
       for (let i = 0; i <= words2.length; i++) {
         for (const w of i === words2.length ? [words2.join("")] : [words2[i], words2[i] + (words2[i + 1] || "")]) {
           const k = norm2(w);
@@ -7316,26 +7345,26 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           historyEntry("Limit", "The second AI hit Cloudflare's daily AI limit. Scans are paused.");
         }
         const found = cameraEvidence(second?.car, result);
-        const keep = (quiet2) => garage.resolve(memo2, found, quiet2);
+        const keep2 = (quiet2) => garage.resolve(memo2, found, quiet2);
         if (!valid()) {
-          keep(false);
+          keep2(false);
           if (found && memo2) historyEntry(labelFor(found), "Reply arrived after the lock ended. Saved under Scanned cars.");
           return;
         }
         guard(true);
         if (!valid() || !active || active.lock.paused && !active.searching) {
-          keep(false);
+          keep2(false);
           return;
         }
         if (ticket.controller.signal.aborted) throw new DOMException("Timed out", "AbortError");
         ticket.posted = false;
         if (active.searching) {
           active.held = { result, second, elapsed: now2() - at2 };
-          keep(true);
+          keep2(true);
           return;
         }
         applyResult(result, second, now2() - at2);
-        keep(true);
+        keep2(true);
       } catch (err) {
         if (era !== myEra) return;
         if (memo2 && !second) garage.resolve(memo2, null, true);
@@ -7487,6 +7516,12 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   }
 
   // src/app/controls.mjs
+  var keep = (message) => {
+    try {
+      globalThis.webkit?.messageHandlers?.carhudKeep?.postMessage(message);
+    } catch {
+    }
+  };
   function createControls(scanner2) {
     let saved = "";
     try {
@@ -7525,6 +7560,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           localStorage.setItem("car-hud-access", el("access").value.trim());
         } catch {
         }
+        keep({ kind: "save", worker: mode.origin, access: el("access").value.trim() });
         choose(true);
         select(mode, "Live ID", "Tap one car to send a single crop.");
       } catch {
@@ -7543,6 +7579,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         for (const k of ["car-hud-worker", "car-hud-access", "car-hud-id"]) localStorage.removeItem(k);
       } catch {
       }
+      keep({ kind: "forget" });
       el("worker").value = "";
       select(null, "Local only", "Saved Worker address and HUD code removed from this phone.");
     });
