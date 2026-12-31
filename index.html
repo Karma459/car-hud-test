@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-p36UdC/7I2X9DrHnIdm+5brIqY+BI/W0D2eeNToflKc=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.71.1-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Y3DExclO70fscoaId+DQV/qisphrJUm3hF4DviLqRQs=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.71.2-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -476,7 +476,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.71.1-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.71.2-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -561,6 +561,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     <p>The Worker address and access code are remembered on this device only.</p>
     <label class="option"><input id="haptics" type="checkbox" checked autocomplete="off"> Haptics</label>
     <p>A tick in your hand when you tap the camera or a button. On Android the HUD also plays rhythms: a wind-up while you hold, sonar while the AI works, a rattle as the name decrypts, a signature for its rarity and a VIN typewriter. Needs System Haptics on in iPhone Settings.</p>
+    <label class="option"><input id="apple-extras" type="checkbox" checked autocomplete="off"> Apple Vision extras (app 0.7)</label>
+    <p>Apple's camera motion, tracker and the glowing outline. Turn off to scan the way app 0.6 did; takes effect the next time the camera starts. The papers reader stays on.</p>
     <label class="option"><input id="remember-cars" type="checkbox" checked autocomplete="off"> Remember scanned cars</label>
     <p>Pointing back at a car scanned on this page reuses its answer instead of spending a scan. Second view always asks again.</p>
     <label class="option"><input id="auto-second" type="checkbox" autocomplete="off"> Automatic second view</label>
@@ -617,7 +619,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.71.1-lab.1 · Private lab</footer>
+  <footer>HUD v0.71.2-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -637,6 +639,14 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   var trackWant = void 0;
   var extras = null;
   var nativeVision = () => abilities;
+  var APPLE_KEY = "car-hud-apple";
+  function appleExtrasOn() {
+    try {
+      return localStorage.getItem(APPLE_KEY) !== "off";
+    } catch {
+      return true;
+    }
+  }
   function setNativeTrack(box) {
     trackWant = box ? { x: box.x, y: box.y, w: box.w, h: box.h } : null;
   }
@@ -665,6 +675,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     if (!info?.ok) throw Error(info?.error || "Native detector unavailable");
     const tiles = info.tiles === true;
     abilities = new Set(Array.isArray(info.vision) ? info.vision.map(String) : []);
+    if (!appleExtrasOn()) abilities = new Set([...abilities].filter((a) => a === "document"));
     const box = document.createElement("canvas");
     box.width = box.height = size;
     const ctx2 = box.getContext("2d");
@@ -1191,7 +1202,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title2 = false ? "Car HUD" : "Car HUD 0.71.1-lab.1";
+      const title2 = false ? "Car HUD" : "Car HUD 0.71.2-lab.1";
       return [
         title2 + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -8422,6 +8433,18 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   createControls(scanner);
   setupReceipt();
   setupHaptics();
+  {
+    const apple = document.getElementById("apple-extras");
+    if (apple) {
+      apple.checked = appleExtrasOn();
+      apple.addEventListener("change", () => {
+        try {
+          localStorage.setItem(APPLE_KEY, apple.checked ? "on" : "off");
+        } catch {
+        }
+      });
+    }
+  }
   window.addEventListener("pagehide", () => {
     camera2.shutdown();
     vin.clear();
