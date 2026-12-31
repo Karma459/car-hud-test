@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-5JcA8FvddIUQaNVNIBknSBWwr1452jaSk2VGvbkXaao=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.73.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-v1311Chz/+YyeVrxn5UYPvM17kk9HCjEJBH3AfWkuN4=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.74.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -496,7 +496,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.73.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.74.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -639,7 +639,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.73.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.74.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -1231,7 +1231,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title2 = false ? "Car HUD" : "Car HUD 0.73.0-lab.1";
+      const title2 = false ? "Car HUD" : "Car HUD 0.74.0-lab.1";
       return [
         title2 + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -3236,7 +3236,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     }
     requestAnimationFrame(glideLoop);
   }
-  function draw(box, previous, body = "", height = null) {
+  function draw(box, previous, body = "", height = null, speed = "") {
     el("checking-guide").hidden = true;
     const frame = el("lockbox").style;
     const hud = el("hud"), tag = el("tag"), video = el("preview");
@@ -3255,7 +3255,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       gliding = true;
       requestAnimationFrame(glideLoop);
     }
-    text("range", rangeText(rangeMetres(box, video.videoWidth, video.videoHeight, body, fieldZoom(), height)));
+    text("range", [rangeText(rangeMetres(box, video.videoWidth, video.videoHeight, body, fieldZoom(), height)), speed].filter(Boolean).join(" · "));
     el("range").dataset.ruler = height ? "true" : "false";
     hud.hidden = false;
     const p = placeTag(box, video.clientWidth, video.clientHeight, tag.offsetWidth, tag.offsetHeight, previous);
@@ -6566,6 +6566,57 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     }
   }
 
+  // src/app/speed.mjs
+  var SPEED_WINDOW_MS = 1500;
+  var SPEED_MIN_SAMPLES = 6;
+  var SPEED_MIN_SPAN_MS = 800;
+  var SPEED_SHOW_MPS = 2.2;
+  var SPEED_MAX_MPS = 70;
+  function slope(points) {
+    const n2 = points.length, mt = points.reduce((a, p) => a + p[0], 0) / n2, mv = points.reduce((a, p) => a + p[1], 0) / n2;
+    let tt = 0, tv = 0, vv = 0;
+    for (const [t, v] of points) {
+      tt += (t - mt) ** 2;
+      tv += (t - mt) * (v - mv);
+      vv += (v - mv) ** 2;
+    }
+    if (!(tt > 0)) return { k: 0, r2: 0 };
+    const k = tv / tt;
+    return { k, r2: vv > 0 ? tv * tv / (tt * vv) : 1 };
+  }
+  function createSpeedo() {
+    let samples = [];
+    return {
+      reset() {
+        samples = [];
+      },
+      push(s) {
+        if (!(s?.height > 0.8 && s.height < 3.5) || !s.box || !(s.box.h >= 12) || !s.cam) return;
+        samples.push(s);
+        const cut = s.t - SPEED_WINDOW_MS;
+        samples = samples.filter((p) => p.t >= cut);
+      },
+      read() {
+        if (samples.length < SPEED_MIN_SAMPLES) return null;
+        const t0 = samples[0].t, span = samples.at(-1).t - t0;
+        if (span < SPEED_MIN_SPAN_MS) return null;
+        const side = samples.map((p) => [(p.t - t0) / 1e3, (p.box.x + p.box.w / 2 - p.cam.x) * p.height / p.box.h]);
+        const along = samples.filter((p) => p.range > 0).map((p) => [(p.t - t0) / 1e3, p.range]);
+        const a = slope(side), b = along.length >= SPEED_MIN_SAMPLES ? slope(along) : { k: 0, r2: 0 };
+        const vx = a.r2 >= 0.7 ? a.k : 0, vz = b.r2 >= 0.7 ? b.k : 0;
+        const mps = Math.hypot(vx, vz);
+        if (!(mps >= SPEED_SHOW_MPS) || mps > SPEED_MAX_MPS) return null;
+        return { mps, sideways: Math.abs(vx) >= Math.abs(vz), samples: samples.length };
+      }
+    };
+  }
+  var MILES = /^en-US\b/.test(globalThis.navigator?.language || "en-US");
+  function speedText(v, guessed = false) {
+    if (!v) return "";
+    const n2 = MILES ? v.mps * 2.237 : v.mps * 3.6;
+    return "≈ " + Math.round(n2) + (MILES ? " mph" : " km/h") + (guessed ? "?" : "");
+  }
+
   // src/app/sight.mjs
   var LOOK_FIRST_MS = 1200;
   var LOOK_EVERY_MS = 8e3;
@@ -6984,6 +7035,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       }
     });
     let vinReader = null, vinOff = false, vinBusy = false;
+    const camSum = { x: 0, y: 0 };
     function rulerHeight(s) {
       if (!s) return null;
       const wv = s.world?.verdict?.(), c = s.car;
@@ -6995,7 +7047,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       const box = active.lock.overlay;
       if (!force && active.painted === box) return;
       if (active.lock.paused) showGuide(box);
-      else active.slot = draw(box, active.slot, active.car?.details?.body || "", rulerHeight(active));
+      else active.slot = draw(box, active.slot, active.car?.details?.body || "", rulerHeight(active), speedText(active.speedo?.read()));
       active.painted = box;
     }
     const card = createVehicleCard({
@@ -7492,6 +7544,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
             subject.drift.dx += motion.dx;
             subject.drift.dy += motion.dy;
           }
+          if (motion) {
+            camSum.x += motion.dx;
+            camSum.y += motion.dy;
+          }
           const away = () => (subject.missed || 0) >= 1 && swungAway(subject.lock.latest.box, subject.drift, W, H);
           const tk = MOT_LOCK ? motTrackOf(subject, boxes, at2) : void 0;
           let next = updateTrack(subject.lock, frame, boxes, at2, finished, capture, subject.lastMediaTime);
@@ -7568,6 +7624,17 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           subject.badSince = null;
           subject.lock = next.lock;
           subject.drift = { dx: 0, dy: 0 };
+          const tall = motion ? rulerHeight(subject) : null;
+          if (tall) {
+            const bx = next.lock.latest.box;
+            (subject.speedo ||= createSpeedo()).push({
+              t: at2,
+              box: bx,
+              cam: { ...camSum },
+              height: tall,
+              range: rangeMetres(bx, video.videoWidth, video.videoHeight, "", fieldZoom(), tall)
+            });
+          }
           const tracked = nativeExtras()?.tracked;
           if (tracked) {
             const o = iou(tracked, next.lock.latest.box);
