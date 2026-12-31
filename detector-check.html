@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-a9ED5E8c3Vj6s8cE7CSt312mBd87UY0U60t/gdU53BE=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Car HUD detector check · 0.68.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-wEUeSXAMrf3EIikIGG4NAbEwroKqLY1aBx12G4J+iPY=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Car HUD detector check · 0.69.0-lab.1</title>
 <style>body{font:16px -apple-system,system-ui,sans-serif;background:#0c1014;color:#e9fbff;padding:20px}button{font-size:18px;padding:12px 18px;border-radius:10px}pre{white-space:pre-wrap;font-size:15px}</style>
 </head><body><h1>Detector check</h1><p>Runs the real car detector once under the app's security policy. No camera.</p>
 <button id="go" type="button">Run check</button><pre id="out"></pre><script>
@@ -585,6 +585,10 @@
   var times = [];
   var models = [];
   var nativeBridge = () => globalThis.webkit?.messageHandlers?.carhudDetect || null;
+  var abilities = /* @__PURE__ */ new Set();
+  var trackWant = void 0;
+  var extras = null;
+  var trackOn = false;
   var TILE_SIDE = 832;
   async function jpegOf(canvas2) {
     if (canvas2.toBlob) {
@@ -604,6 +608,7 @@
     const info = await within(bridge.postMessage({ kind: "init", size }), loadMs);
     if (!info?.ok) throw Error(info?.error || "Native detector unavailable");
     const tiles = info.tiles === true;
+    abilities = new Set(Array.isArray(info.vision) ? info.vision.map(String) : []);
     const box = document.createElement("canvas");
     box.width = box.height = size;
     const ctx = box.getContext("2d");
@@ -640,7 +645,26 @@
           ctx.drawImage(canvas2, 0, 0, Math.round(width * scale), Math.round(height * scale));
         }
         const t = performance.now(), jpeg = await jpegOf(box);
-        const out2 = await within(bridge.postMessage({ kind: "frame", jpeg, scale, tiles }), 1e3);
+        const iw = box.width, ih = box.height, msg = { kind: "frame", jpeg, scale, tiles };
+        if (abilities.has("motion")) msg.motion = true;
+        if (abilities.has("track") && trackWant !== void 0) {
+          if (trackWant) {
+            msg.track = [trackWant.x * scale / iw, trackWant.y * scale / ih, trackWant.w * scale / iw, trackWant.h * scale / ih];
+            trackOn = true;
+          } else {
+            msg.untrack = true;
+            trackOn = false;
+          }
+          trackWant = void 0;
+        }
+        const out2 = await within(bridge.postMessage(msg), 1e3);
+        const m = out2?.motion, tr = out2?.tracked;
+        extras = abilities.size ? {
+          motion: m && Number.isFinite(m.dx) && Number.isFinite(m.dy) ? { dx: m.dx * iw / scale, dy: m.dy * ih / scale, conf: Number(m.conf) || 0 } : null,
+          tracked: tr && Array.isArray(tr.box) ? { x: tr.box[0] * iw / scale, y: tr.box[1] * ih / scale, w: tr.box[2] * iw / scale, h: tr.box[3] * ih / scale, conf: Number(tr.conf) || 0 } : null,
+          ms: Number(out2?.sightMs) || 0
+        } : null;
+        if (trackOn && !tr && abilities.has("track")) trackOn = false;
         times.push(performance.now() - t);
         if (times.length > 9) times.shift();
         if (Number.isFinite(out2?.ms)) {

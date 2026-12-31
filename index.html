@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-PTxFwCDWkSy3oy0BDR/3UMtgdMu80YRmAKbXLdzc/es=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.68.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-sAqQa0thZc/AakfH/O+/I3/9XXwFPM5q9d1dzkEYHHU=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.69.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -452,12 +452,22 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 /* v0.66: a name settling from a fact read off the car decodes into place (decode.mjs) */
 #tag-lot.decoding { color: #7ff3ff; text-shadow: 0 0 6px rgba(80, 230, 255, .8); letter-spacing: .02em; }
 @media (prefers-reduced-motion: reduce) { #tag-lot.decoding { text-shadow: none; } }
+
+/* v0.69 (app 0.7): Apple's cut-out of the locked car, traced inside the lock box. Drawn only when the
+   cut-out actually ran on this car; it draws itself on once, then rests dim. */
+#outline {position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none}
+#outline[hidden] {display:none}
+#outline polygon {fill:none; stroke:#7ff3ff; stroke-width:1.6; vector-effect:non-scaling-stroke; stroke-linejoin:round;
+  filter:drop-shadow(0 0 3px rgba(80,230,255,.85)); opacity:.55}
+#outline.fresh polygon {animation:trace .7s ease-out}
+@keyframes trace {from {stroke-dasharray:0 4; opacity:1} to {stroke-dasharray:4 0; opacity:.55}}
+@media (prefers-reduced-motion: reduce) { #outline.fresh polygon {animation:none} }
 </style>
 </head>
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.68.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.69.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -476,7 +486,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <div id="vin-hud" hidden aria-hidden="true"><span id="vin-hud-label"></span></div>
       <div id="choices" hidden aria-hidden="true"></div>
       <div id="hud" hidden>
-        <div id="lockbox" aria-hidden="true"><span id="range"></span></div>
+        <div id="lockbox" aria-hidden="true"><span id="range"></span><svg id="outline" viewBox="0 0 1 1" preserveAspectRatio="none" hidden><polygon pathLength="4"/></svg></div>
         <div id="anchor"></div><div id="leader"></div>
         <button id="tag" type="button" aria-haspopup="dialog" aria-controls="vehicle" aria-expanded="false">
           <span id="tag-tier" hidden></span>
@@ -598,7 +608,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.68.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.69.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -614,6 +624,18 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   var nativePassMs = () => median(times);
   var nativeModelMs = () => median(models);
   var nativeBridge = () => globalThis.webkit?.messageHandlers?.carhudDetect || null;
+  var abilities = /* @__PURE__ */ new Set();
+  var trackWant = void 0;
+  var extras = null;
+  var nativeVision = () => abilities;
+  function setNativeTrack(box) {
+    trackWant = box ? { x: box.x, y: box.y, w: box.w, h: box.h } : null;
+  }
+  var nativeExtras = () => extras;
+  function nativeTrackOn() {
+    return trackOn;
+  }
+  var trackOn = false;
   var TILE_SIDE = 832;
   async function jpegOf(canvas3) {
     if (canvas3.toBlob) {
@@ -633,6 +655,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     const info = await within(bridge2.postMessage({ kind: "init", size }), loadMs);
     if (!info?.ok) throw Error(info?.error || "Native detector unavailable");
     const tiles = info.tiles === true;
+    abilities = new Set(Array.isArray(info.vision) ? info.vision.map(String) : []);
     const box = document.createElement("canvas");
     box.width = box.height = size;
     const ctx2 = box.getContext("2d");
@@ -669,7 +692,26 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           ctx2.drawImage(canvas3, 0, 0, Math.round(width * scale), Math.round(height * scale));
         }
         const t = performance.now(), jpeg = await jpegOf(box);
-        const out = await within(bridge2.postMessage({ kind: "frame", jpeg, scale, tiles }), 1e3);
+        const iw = box.width, ih = box.height, msg = { kind: "frame", jpeg, scale, tiles };
+        if (abilities.has("motion")) msg.motion = true;
+        if (abilities.has("track") && trackWant !== void 0) {
+          if (trackWant) {
+            msg.track = [trackWant.x * scale / iw, trackWant.y * scale / ih, trackWant.w * scale / iw, trackWant.h * scale / ih];
+            trackOn = true;
+          } else {
+            msg.untrack = true;
+            trackOn = false;
+          }
+          trackWant = void 0;
+        }
+        const out = await within(bridge2.postMessage(msg), 1e3);
+        const m = out?.motion, tr = out?.tracked;
+        extras = abilities.size ? {
+          motion: m && Number.isFinite(m.dx) && Number.isFinite(m.dy) ? { dx: m.dx * iw / scale, dy: m.dy * ih / scale, conf: Number(m.conf) || 0 } : null,
+          tracked: tr && Array.isArray(tr.box) ? { x: tr.box[0] * iw / scale, y: tr.box[1] * ih / scale, w: tr.box[2] * iw / scale, h: tr.box[3] * ih / scale, conf: Number(tr.conf) || 0 } : null,
+          ms: Number(out?.sightMs) || 0
+        } : null;
+        if (trackOn && !tr && abilities.has("track")) trackOn = false;
         times.push(performance.now() - t);
         if (times.length > 9) times.shift();
         if (Number.isFinite(out?.ms)) {
@@ -1008,13 +1050,13 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       this.startup = "ready";
     }
     // v0.37: measured camera frame rate and gyro state, so a phone test reports what it got.
-    motion(fps, hz, learned, passMs, modelMs) {
+    motion(fps, hz, learned, passMs, modelMs, extra = "") {
       if (!this.base) return;
       const model = Number.isFinite(modelMs) && modelMs > 0 ? " (model " + Math.round(modelMs) + ")" : "";
       const pass = Number.isFinite(passMs) && passMs > 0 ? " · pass " + Math.round(passMs) + " ms" + model : "";
       const f = Number.isFinite(fps) && fps > 0 ? Math.round(fps) + " fps" : "fps unknown";
       const g = hz > 0 ? "gyro " + Math.round(hz) + " Hz" + (learned ? " · learned" : " · learning") : "no gyro";
-      this.boot = this.base + pass + " · " + f + " · " + g;
+      this.boot = this.base + pass + " · " + f + " · " + g + (extra ? " · " + extra : "");
       if (this.last) this.last.boot = this.boot;
     }
     begin(mode, action, now3) {
@@ -1140,7 +1182,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.68.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.69.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -1329,8 +1371,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     receipt.ready(document.documentElement.dataset.detector, ms, w, h, yolox);
     stage("ready");
   }
-  function cameraMotion(fps, hz, learned) {
-    receipt.motion(fps, hz, learned, nativePassMs(), nativeModelMs());
+  function cameraMotion(fps, hz, learned, extra = "") {
+    receipt.motion(fps, hz, learned, nativePassMs(), nativeModelMs(), extra);
     render();
   }
   function measured(box, w, h) {
@@ -3275,6 +3317,20 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     historyEntry("", "");
     el("last-scan").hidden = true;
   }
+  function showOutline(points) {
+    const svg = el("outline");
+    if (!svg) return;
+    if (!points) {
+      svg.hidden = true;
+      svg.classList.remove("fresh");
+      return;
+    }
+    svg.querySelector("polygon").setAttribute("points", points);
+    svg.hidden = false;
+    svg.classList.remove("fresh");
+    void svg.getBoundingClientRect();
+    svg.classList.add("fresh");
+  }
 
   // src/app/camera.mjs
   var ZOOMS = [1, 2, 3];
@@ -4386,7 +4442,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     if (!r.ok) throw Error(String(r.status));
     return r.json();
   }
-  async function extras({ year, make, model }, signal) {
+  async function extras2({ year, make, model }, signal) {
     const q = "make=" + encodeURIComponent(make) + "&model=" + encodeURIComponent(model) + "&modelYear=" + year;
     const [recalls, complaints, ratings] = await Promise.allSettled([
       json(API + "/recalls/recallsByVehicle?" + q, signal),
@@ -4602,7 +4658,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     const key2 = year + "|" + car.make + "|" + car.model;
     if (!safetyCache.has(key2)) {
       const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 15e3);
-      safetyCache.set(key2, { year, promise: extras({ year, make: car.make, model: car.model }, ctrl.signal).catch(() => null).finally(() => clearTimeout(timer)) });
+      safetyCache.set(key2, { year, promise: extras2({ year, make: car.make, model: car.model }, ctrl.signal).catch(() => null).finally(() => clearTimeout(timer)) });
     }
     return safetyCache.get(key2);
   }
@@ -6428,6 +6484,26 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     }
   }
 
+  // src/app/sight.mjs
+  var LOOK_EVERY_MS = 2500;
+  var LOOK_MIN_W = 0.12;
+  var sightBridge = () => globalThis.webkit?.messageHandlers?.carhudSight || null;
+  async function lookAt(jpegDataUrl, want, bridge2 = sightBridge(), ms = 4e3) {
+    if (!bridge2 || !jpegDataUrl) return null;
+    const jpeg = String(jpegDataUrl).split(",")[1];
+    try {
+      const reply = await Promise.race([bridge2.postMessage({ kind: "look", jpeg, want }), new Promise((r) => setTimeout(() => r(null), ms))]);
+      return reply?.ok ? reply : null;
+    } catch {
+      return null;
+    }
+  }
+  function outlinePoints(lift) {
+    const pts = Array.isArray(lift?.outline) ? lift.outline.filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])) : [];
+    if (pts.length < 3 || !(lift.area >= 0.08)) return "";
+    return pts.map(([x, y]) => `${Math.min(1, Math.max(0, x)).toFixed(4)},${Math.min(1, Math.max(0, y)).toFixed(4)}`).join(" ");
+  }
+
   // src/app/scanner.mjs
   var noUpload = {
     miss: "Car detected outside your tap. Tap the middle of the body.",
@@ -6461,6 +6537,11 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   var BLIP_MS = 250;
   var MISS_PASSES = 8;
   var recoverable = /* @__PURE__ */ new Set(["geometry", "unmatched", "ambiguous", "changed", "empty", "weak", "small", "edge", "flat", "stale", "pan"]);
+  function swungAway(box, drift, W2, H2) {
+    if (!box || !drift) return false;
+    const x = box.x + drift.dx, y = box.y + drift.dy;
+    return x + box.w < 0 || x > W2 || y + box.h < 0 || y > H2;
+  }
   function createScanner() {
     const video = el("preview"), sample = makeSampler();
     const budget = new Budget();
@@ -6648,6 +6729,18 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       return best;
     };
     const gyro = createGyro();
+    const appleStats = { n: 0, iou: 0, resets: 0, away: 0 };
+    function appleText() {
+      const st = prints.state, looks = active?.world?.votes || 0;
+      const brain = "brain " + (st === "ready" ? "on" + (active ? " · " + looks + (looks === 1 ? " look" : " looks") : "") : st === "off" || !st ? "off" : st === "idle" ? "waiting for a steady view" : st);
+      const v = nativeVision();
+      if (!v.size) return brain;
+      const ex = nativeExtras(), parts = [brain, "Apple motion " + (ex?.motion ? "on" : "waiting")];
+      if (appleStats.away) parts.push(appleStats.away + " swing-away drop" + (appleStats.away === 1 ? "" : "s"));
+      if (appleStats.n) parts.push("Apple tracker IoU " + (appleStats.iou / appleStats.n).toFixed(2) + " (" + appleStats.n + ", " + appleStats.resets + " restarts)");
+      if (ex?.ms) parts.push("Apple " + Math.round(ex.ms) + " ms");
+      return parts.join(" · ");
+    }
     let motionShownAt = 0;
     const garage = createGarage({ onResolved(e) {
       if (!active || active.memo !== e || active.car || active.searching || active.waiting) return;
@@ -6689,6 +6782,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       el("tag-lot").hidden = true;
     }
     function release(note = "No active tag. Tap one car to start again.", reset = false, reason = null, checkMs) {
+      if (nativeTrackOn()) setNativeTrack(null);
+      showOutline("");
       const canceled = !!selected?.posted || !!active?.held;
       const hadLock = !!active;
       invalidate();
@@ -6728,6 +6823,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         return;
       }
       subject.searching = { since: now2(), reason, checkMs, box: subject.lock.latest.box };
+      showOutline("");
       subject.motId = null;
       buzz("lost");
       card.clear();
@@ -6797,7 +6893,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       frames?.presented(now2(), metadata);
       if (now2() - motionShownAt > 2e3) {
         motionShownAt = now2();
-        cameraMotion(frames?.fps, gyro.rate, gyro.learned);
+        cameraMotion(frames?.fps, gyro.rate, gyro.learned, appleText());
       }
       guard();
       if (waitingForPicture) {
@@ -6983,9 +7079,21 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           } else if (found?.other || now2() - subject.searching.since > (liveMode && (subject.car || subject.remembered) ? 1500 : SEARCH_MS)) lose(subject, subject.searching.reason);
         } else if (subject) {
           const finished = now2();
+          const motion = nativeExtras()?.motion;
+          if (motion) {
+            subject.drift ||= { dx: 0, dy: 0 };
+            subject.drift.dx += motion.dx;
+            subject.drift.dy += motion.dy;
+          }
+          const away = () => swungAway(subject.lock.latest.box, subject.drift, W, H);
           const tk = MOT_LOCK ? motTrackOf(subject, boxes, at2) : void 0;
           let next = updateTrack(subject.lock, frame, boxes, at2, finished, capture, subject.lastMediaTime);
           if (tk && tk.seen !== at2 && !next.ignored && (!next.lock || next.lock.paused) && !(liveMode && (subject.car || subject.remembered)) && ["empty", "weak", "small", "geometry", "unmatched"].includes(trackLoss(next.reason || "empty", boxes)) && subject.badSince == null && at2 - subject.lock.latest.at < LOCK_TTL_MS) {
+            if (away()) {
+              appleStats.away++;
+              lose(subject, "pan", finished - at2);
+              return;
+            }
             subject.missed = (subject.missed || 0) + 1;
             subject.missReason = trackLoss(next.reason || "empty", boxes);
             subject.missCheck = finished - at2;
@@ -6995,6 +7103,11 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           }
           if (next.ignored) return;
           const missed = next.lock ? next.lock.paused : ["empty", "weak", "small"].includes(next.reason);
+          if (missed && away()) {
+            appleStats.away++;
+            lose(subject, "pan", finished - at2);
+            return;
+          }
           if (missed && subject.badSince == null && (subject.missed || 0) < MISS_PASSES && at2 - subject.lock.latest.at < LOCK_TTL_MS) {
             subject.missed = (subject.missed || 0) + 1;
             strain();
@@ -7047,6 +7160,17 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           subject.missReason = null;
           subject.badSince = null;
           subject.lock = next.lock;
+          subject.drift = { dx: 0, dy: 0 };
+          const tracked = nativeExtras()?.tracked;
+          if (tracked) {
+            const o = iou(tracked, next.lock.latest.box);
+            appleStats.n++;
+            appleStats.iou += o;
+            if (o < 0.3) {
+              appleStats.resets++;
+              setNativeTrack(next.lock.latest.box);
+            }
+          } else if (nativeVision().has("track") && !nativeTrackOn()) setNativeTrack(next.lock.latest.box);
           garage.seen(subject.memo, subject.lock.latest.box);
           if (now2() - modelAt >= PRINTS_AFTER_MS) prints.start();
           if (!subject.prints && !subject.printing && prints.state === "ready" && bigEnough(next.lock.latest.box)) {
@@ -7085,10 +7209,22 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
               showLot(subject);
             });
           }
+          if (nativeVision().has("lift") && !subject.lookAsking && now2() - (subject.lookAt ?? -Infinity) >= LOOK_EVERY_MS && next.lock.latest.box.w >= W * LOOK_MIN_W) {
+            subject.lookAt = now2();
+            subject.lookAsking = true;
+            const full = freeze(video), image = full && encodeCrop(full, next.lock.latest.box);
+            if (full) full.width = 0;
+            lookAt(image, ["lift"]).then((reply) => {
+              subject.lookAsking = false;
+              if (subject !== active || subject.searching) return;
+              const points = outlinePoints(reply?.lift);
+              if (points) showOutline(points);
+            });
+          }
           if (liveMode && !subject.searching && (subject.car || subject.remembered) && !selected) {
             const c = center(subject.lock.latest.box);
-            const away = Math.abs(c.x - W / 2) > W * 0.34 || Math.abs(c.y - H / 2) > H * 0.34;
-            offCenter = away ? offCenter || now2() : 0;
+            const away2 = Math.abs(c.x - W / 2) > W * 0.34 || Math.abs(c.y - H / 2) > H * 0.34;
+            offCenter = away2 ? offCenter || now2() : 0;
             if (offCenter && now2() - offCenter > 600) {
               offCenter = 0;
               release("Live mode: next car…", true);
@@ -7419,6 +7555,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           autoSecond: !!second
         };
         ticket.subject = active;
+        showOutline("");
         buzz("lock");
         if (!vinBusy) vinHud(null);
         stage("stable");
@@ -7882,7 +8019,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         renderReport(row);
         more = new AbortController();
         const extraTimer = setTimeout(() => more?.abort(), 15e3);
-        extras({ year: decoded.years.year_from, make: row.Make, model: row.Model }, more.signal).then((found) => {
+        extras2({ year: decoded.years.year_from, make: row.Make, model: row.Model }, more.signal).then((found) => {
           if (mine === serial) renderReport(row, found || DOWN);
         }).catch(() => {
           if (mine === serial) renderReport(row, DOWN);
