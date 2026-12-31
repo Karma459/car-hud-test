@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src https://*.workers.dev; img-src blob: data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · Gemma exam</title>
+<style>
+  body {margin:0; padding:20px; background:#0d1114; color:#e8eef2; font:15px/1.45 system-ui, sans-serif; max-width:760px}
+  h1 {font-size:22px; margin:0 0 4px} p {color:#a9b4bc; margin:6px 0 14px}
+  label {display:block; margin:12px 0 4px; font-weight:600}
+  input[type=text], input[type=password] {width:100%; box-sizing:border-box; padding:10px; border-radius:8px; border:1px solid #33414b; background:#151b20; color:inherit; font:inherit}
+  button {margin:14px 8px 0 0; padding:10px 16px; border-radius:8px; border:0; background:#7cc4ff; color:#06121c; font:600 15px system-ui; cursor:pointer}
+  button:disabled {opacity:.4; cursor:default} button.quiet {background:#26323b; color:#e8eef2}
+  #log {margin-top:16px; padding:12px; border-radius:8px; background:#151b20; white-space:pre-wrap; font:13px ui-monospace, monospace; max-height:320px; overflow:auto}
+  table {border-collapse:collapse; margin-top:14px; width:100%} td, th {padding:6px 8px; border-bottom:1px solid #26323b; text-align:left}
+  td.n {text-align:right; font-variant-numeric:tabular-nums}
+  img {height:56px; border-radius:4px; vertical-align:middle}
+</style>
+</head>
+<body>
+<h1>Gemma exam</h1>
+<p>100 held-out car photos (50 cars, 2 photos each) go to your Worker's online AI, twice each. Car HUD's own brain already answered them. Your access code is used only for these requests: it is not saved, logged or written to the results file.</p>
+<label for="worker">Worker address</label>
+<input id="worker" type="text" autocomplete="off" spellcheck="false" placeholder="https://….workers.dev">
+<label for="code">HUD access code</label>
+<input id="code" type="password" autocomplete="off" spellcheck="false">
+<label for="files">Exam folder (E:\CarHUD\bench\gemma-exam: select all files inside it)</label>
+<input id="files" type="file" multiple accept=".jpg,.json">
+<div>
+  <button id="start" disabled>Start</button><button id="pause" class="quiet" disabled>Pause</button><button id="save" class="quiet" disabled>Save results</button>
+</div>
+<table><tr><th></th><th>Gemma</th><th>Car HUD brain</th></tr>
+  <tr><td>Asked</td><td class="n" id="asked">0</td><td class="n">—</td></tr>
+  <tr><td>Right make and model (1 look)</td><td class="n" id="g-right">—</td><td class="n" id="o-right">—</td></tr>
+  <tr><td>Changed its answer on the second ask</td><td class="n" id="g-flip">—</td><td class="n">never (same photo, same answer)</td></tr>
+</table>
+<div id="log"></div>
+<script src="exam.js"></script>
+</body>
+</html>
