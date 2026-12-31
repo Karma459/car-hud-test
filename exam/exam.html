@@ -21,9 +21,15 @@
 </head>
 <body>
 <h1>Gemma exam</h1>
-<p>100 held-out car photos (50 cars, 2 photos each) go to your Worker's online AI, twice each. Car HUD's own brain already answered them. Your access code is used only for these requests: it is not saved, logged or written to the results file. Results are written into the exam folder after every answer (results.json), so nothing is lost and Start resumes where it stopped.</p>
+<p>100 held-out car photos (50 cars, 2 photos each) go to your Worker's online AI. Car HUD's own brain already answered them. Your access code is used only for these requests: it is not saved, logged or written to the results file. Results are written into the exam folder after every answer (results.json), so nothing is lost and Start resumes where it stopped.</p>
 <label for="worker">Worker address</label>
 <input id="worker" type="text" autocomplete="off" spellcheck="false" placeholder="https://….workers.dev">
+<label for="model">Which AI</label>
+<select id="model" style="width:100%;padding:10px;border-radius:8px;border:1px solid #33414b;background:#151b20;color:inherit;font:inherit">
+  <option value="gemma">Gemma 4 alone, asked twice (done Dec 30)</option>
+  <option value="scout" selected>Gemma 4 + Llama 4 Scout, asked once (about 4,400 Neurons)</option>
+  <option value="qwen">Gemma 4 + Qwen 3.8, asked once (about 8,000 Neurons: run on a fresh day)</option>
+</select>
 <label for="code">HUD access code</label>
 <input id="code" type="password" autocomplete="off" spellcheck="false">
 <label>Exam folder: E:\CarHUD\bench\gemma-exam</label>
@@ -35,6 +41,8 @@
 <table><tr><th></th><th>Gemma</th><th>Car HUD brain</th></tr>
   <tr><td>Asked</td><td class="n" id="asked">0</td><td class="n">—</td></tr>
   <tr><td>Right make and model (1 look)</td><td class="n" id="g-right">—</td><td class="n" id="o-right">—</td></tr>
+  <tr><td>Second AI right (of those it answered)</td><td class="n" id="s-right">—</td><td class="n">—</td></tr>
+  <tr><td>Second AI gave no answer in time</td><td class="n" id="s-none">—</td><td class="n">—</td></tr>
   <tr><td>Changed its answer on the second ask</td><td class="n" id="g-flip">—</td><td class="n">never (same photo, same answer)</td></tr>
 </table>
 <div id="log"></div>
