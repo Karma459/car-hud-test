@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-v1311Chz/+YyeVrxn5UYPvM17kk9HCjEJBH3AfWkuN4=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.74.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-BIcLVFkmYANr5Q0JotigMdMIRPqPvyPf0LdfwEWflaY=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.74.1-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -496,7 +496,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.74.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.74.1-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -581,15 +581,15 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     <p>The Worker address and access code are remembered on this device only.</p>
     <label class="option"><input id="haptics" type="checkbox" checked autocomplete="off"> Haptics</label>
     <p>A tick in your hand when you tap the camera or a button. On Android the HUD also plays rhythms: a wind-up while you hold, sonar while the AI works, a rattle as the name decrypts, a signature for its rarity and a VIN typewriter. Needs System Haptics on in iPhone Settings.</p>
-    <label class="option"><input id="apple-extras" type="checkbox" checked autocomplete="off"> Apple Vision extras (app 0.7)</label>
-    <p>Apple's camera motion, tracker and the glowing outline. Turn off to scan the way app 0.6 did; takes effect the next time the camera starts. The papers reader stays on.</p>
+    <label class="option"><input id="apple-extras" type="checkbox" autocomplete="off"> Apple Vision extras (app 0.7, testing)</label>
+    <p>Apple's camera motion, the glowing outline and the speed of moving cars. Off until a walk proves they help; on, test them against app 0.6's scanning. Takes effect the next time the camera starts. The papers reader is always on.</p>
     <label class="option"><input id="remember-cars" type="checkbox" checked autocomplete="off"> Remember scanned cars</label>
     <p>Pointing back at a car scanned on this page reuses its answer instead of spending a scan. Second view always asks again.</p>
     <label class="option"><input id="auto-second" type="checkbox" autocomplete="off"> Automatic second view</label>
     <p>After an unsure answer, one extra scan is taken when you move to a new angle of the same car, while more than 4 scans remain.</p>
     <p>Lot mode: a locked car is matched against Kuehn's used inventory photos; the tag names the stock number when sure, or the model with a ? when two cars look alike. Needs car fingerprints. <span id="lot-state">Loads when fingerprints turn on.</span> Cars not on the lot get their generation and years ("≈ 2019–2025 Toyota RAV4"), learned from Wikimedia Commons photos by many photographers (Creative Commons licences).</p>
     <label class="option"><input id="prints" type="checkbox" autocomplete="off"> Car fingerprints</label>
-    <p>Keeps the lock on the right car when it looks away and back. Downloads about 51 MB once, a few seconds after the first lock, so Wi‑Fi helps. Runs on the processor, leaving the graphics chip to the detector. If the page ever reloads while it loads, it turns itself off. <span id="prints-state"></span></p>
+    <p>Keeps the lock on the right car when it looks away and back. Downloads about 46 MB once, a few seconds after the first lock, so Wi‑Fi helps. Runs on the processor, leaving the graphics chip to the detector. If the page ever reloads while it loads, it turns itself off. <span id="prints-state"></span></p>
     <label class="option">Second opinion <select id="second-ai" autocomplete="off">
       <option value="off">Off</option>
       <option value="scout">Llama 4 Scout</option>
@@ -639,7 +639,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.74.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.74.1-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -670,9 +670,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   }
   function appleExtrasOn() {
     try {
-      return localStorage.getItem(APPLE_KEY) !== "off";
+      return localStorage.getItem(APPLE_KEY) === "on";
     } catch {
-      return true;
+      return false;
     }
   }
   function setNativeTrack(box) {
@@ -1231,7 +1231,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title2 = false ? "Car HUD" : "Car HUD 0.74.0-lab.1";
+      const title2 = false ? "Car HUD" : "Car HUD 0.74.1-lab.1";
       return [
         title2 + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
