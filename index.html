@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-C6EIlmmsgtXBu3oR39rOqeDhpH6JGm9BqB8E5rHOCug=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.67.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-PTxFwCDWkSy3oy0BDR/3UMtgdMu80YRmAKbXLdzc/es=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.68.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -184,6 +184,10 @@ h1 svg {color:var(--xenon)}
 #tag /* v0.38 lot mode: the inventory car this one looks like (stock number), amber like a lot tag. */
 #tag-lot {display:block; margin-top:3px; font:600 11.5px var(--numbers); color:#ffd60a; letter-spacing:.2px}
 #tag-lot[hidden] {display:none}
+/* v0.68: the brain's shortlist while it narrows (dim cyan, still thinking); agreement with the AI (green). */
+#tag-lot[data-kind="narrow"] {color:#7fd8e6; opacity:.85}
+#tag-lot[data-kind="agree"] {color:var(--ok)}
+#tag[data-kind="agree"] {box-shadow:inset 3px 0 0 var(--ok), 0 10px 30px #0007}
 #tag-guess {color:var(--dim); border-top:.5px solid rgba(255,255,255,.14); margin-top:6px; padding-top:5px}
 /* "?" on anything the camera guessed. */
 .q {display:inline-block; margin-left:6px; padding:0 6px; border-radius:6px; background:var(--guess); color:#1d1300;
@@ -453,7 +457,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.67.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.68.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -594,7 +598,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.67.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.68.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -1136,7 +1140,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.67.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.68.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -2897,7 +2901,11 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     // two soft ticks in older apps. The third number is a rumble length in ms.
     strain: [[0, 0.7, 45], [140, 0.45, 35]],
     // v0.62: the car spelled its own name (or VIN): two sharp knocks and a settle. A fact, not a guess.
-    fact: [[0, 2.4], [70, 2.4], [190, 0.8, 90]]
+    fact: [[0, 2.4], [70, 2.4], [190, 0.8, 90]],
+    // v0.68: a candidate dropped off the brain's shortlist (one light tick per real step), and the brain and
+    // the AI landing on the same model: two firm knocks, lighter than a fact.
+    narrow: [[0, 0.5]],
+    agree: [[0, 1.6], [90, 1.6]]
   };
   function answerPattern(tier) {
     const sig = RARITY[tier];
@@ -3167,14 +3175,16 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     return p.slot;
   }
   function displayIdentity(car, stage2 = "Unidentified") {
-    const label2 = car ? labelFor(car) : stage2;
+    const agreed = car?.source === "camera" && !car.fixed && car.brain?.agree;
+    const label2 = car ? agreed ? labelFor(car).replace(/\?$/, "") : labelFor(car) : stage2;
     const year = car?.source === "demo" ? "Simulated" : modelYear(car);
     let data = car ? evidenceLabel(car) : "Local lock";
     if (car?.years) data = car.source === "vin" || car.fixed ? year : year + (car.source === "camera" && car.ai ? " · " + car.ai : "");
     if (car?.tell_apart && label2.includes(" or ")) data = (car.years ? yearText(car.years) + "? · " : "") + "check the " + car.tell_apart;
     if (car?.source === "camera" && car.second && !car.fixed) data = (car.years ? year + " · " : "") + (car.second.agree ? "2 AIs agree" : car.settled ? "Fingerprints back this over " + (car.second.ai ? car.second.ai + "'s " : "") + car.second.make + " " + car.second.model : car.second.ai + " says " + car.second.make + " " + car.second.model);
-    el("tag").dataset.split = car?.source === "camera" && car.second && !car.second.agree ? "true" : "false";
-    el("tag").dataset.kind = evidenceState(car);
+    if (car?.source === "camera" && !car.fixed && car.brain) data = car.brain.agree ? (car.years ? year.replace(/\?/g, "") + " · " : "") + (car.ai || "AI") + " + brain agree" : "Brain says " + car.brain.make + " " + car.brain.model + (car.brain.years ? " " + String(car.brain.years).replace("-", "–") : "");
+    el("tag").dataset.split = car?.source === "camera" && (car.second && !car.second.agree || car.brain && !car.brain.agree) ? "true" : "false";
+    el("tag").dataset.kind = agreed ? "agree" : evidenceState(car);
     el("quick-id").disabled = false;
     text("quick-id", label2);
     text("quick-year", year);
@@ -3858,6 +3868,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       return null;
     }
   }
+  var NARROW_GAP = 0.06;
+  var NARROW_MAX = 3;
+  var NARROW_FROM = 2;
+  var modelKey = (g) => norm(g.make) + "|" + norm(String(g.model || "").trim().split(/\s+/)[0]);
   function createWorldVote(world) {
     const n2 = world.gens.length, dim = world.dim, sum = new Float64Array(n2), best = new Float64Array(n2);
     const owner = world.owner || Int32Array.from(world.gens, (_, i) => i), m = owner.length;
@@ -3898,6 +3912,21 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           else other = Math.max(other, s);
         }
         return own > -Infinity && other - own >= d;
+      },
+      // v0.68 live narrowing: the brain's shortlist right now, one entry per model (its best generation),
+      // best first, keeping only models within NARROW_GAP of the leader (at most NARROW_MAX).
+      ranking(k = NARROW_MAX, gap = NARROW_GAP) {
+        if (!votes) return [];
+        const order = Array.from({ length: n2 }, (_, g) => g).sort((a, b) => sum[b] - sum[a]), seen = /* @__PURE__ */ new Set(), out = [];
+        for (const g of order) {
+          const gen = world.gens[g], key2 = modelKey(gen), score = sum[g] / votes;
+          if (out.length && score < out[0].score - gap) break;
+          if (seen.has(key2)) continue;
+          seen.add(key2);
+          out.push({ gen, score });
+          if (out.length >= k) break;
+        }
+        return out;
       },
       verdict() {
         if (votes < WORLD_VOTES) return { level: "none", votes };
@@ -3947,6 +3976,18 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       else return `≈ ${g.years ? g.years.replace("-", "–") + " " : ""}${g.make} ${g.model} ?`;
     }
     return `≈ ${g.years ? g.years.replace("-", "–") + " " : ""}${g.make} ${g.model}${g.generation && !g.generation.startsWith("_") ? " (" + g.generation + ")" : ""}${level === "guess" ? " ?" : ""}`;
+  }
+  function narrowText(list, votes) {
+    if (!list?.length || votes < NARROW_FROM) return "";
+    if (list.length === 1) return `◇ ${list[0].gen.make} ${list[0].gen.model} ?`;
+    return "◇ " + list.map((c) => c.gen.model).join(" · ");
+  }
+  function brainCheck(car, wv) {
+    if (!car || car.source !== "camera" || car.fixed || !car.make || !car.model) return null;
+    if (wv?.level !== "sure" && wv?.level !== "guess") return null;
+    const g = wv.gen, other = { make: car.make, model: car.model };
+    const agree = sameModel2(car.make, car.model, g) || twins(g, other) || wv.twin && sameModel2(car.make, car.model, wv.twin);
+    return { agree: !!agree, make: g.make, model: g.model, years: g.years || null };
   }
   var TIE_LEAD = 0.06;
   var TIE_VOTES = 2;
@@ -6529,9 +6570,24 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         const car = lv?.level === "car" ? lv.car : null;
         const doubt = !!(car && subject.world?.disagrees(car.make, car.model));
         const read2 = readText(subject.reads, world, subject.world), wv = subject.world?.verdict(), makes2 = subject.reads?.makes || [];
+        const check = subject.world ? brainCheck(subject.car, wv) : null;
+        let worldLine = subject.world ? worldText(wv, makes2) : "";
+        if (worldLine && check?.agree) worldLine = worldLine.replace(/ \?$/, "") + ` · ✓ ${subject.car.ai || "AI"} agrees`;
+        const narrow = !worldLine && subject.world ? narrowText(subject.world.ranking(), subject.world.votes) : "";
         line = read2 || // v0.62: what the car spells out beats looks
-        lv && lotText(lv, doubt) || subject.world && worldText(wv, makes2) || "";
-        const fact = !!read2 || !!(wv?.twin && (makes2.includes(wv.twin.make) || makes2.includes(wv.gen.make)));
+        lv && lotText(lv, doubt) || worldLine || narrow || "";
+        const size = narrow ? narrow.split(" · ").length : 0;
+        if (narrow && subject.narrowSize && size < subject.narrowSize) buzz("narrow");
+        subject.narrowSize = narrow ? size : 0;
+        el("tag-lot").dataset.kind = read2 ? "fact" : narrow && line === narrow ? "narrow" : check?.agree && line === worldLine ? "agree" : "";
+        const agreedNow = !!check?.agree && !subject.car?.brain?.agree;
+        if (subject.car && JSON.stringify(check) !== JSON.stringify(subject.car.brain ?? null)) {
+          if (check) subject.car.brain = check;
+          else delete subject.car.brain;
+          displayIdentity(subject.car);
+          if (agreedNow) buzz("agree");
+        }
+        const fact = !!read2 || !!(wv?.twin && (makes2.includes(wv.twin.make) || makes2.includes(wv.gen.make))) || agreedNow && line === worldLine;
         if (fact && line && line !== subject.shownLine) {
           subject.shownLine = line;
           el("tag-lot").hidden = false;
@@ -7227,6 +7283,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       displayIdentity(car);
       redraw();
       status(message);
+      if (car?.source === "camera") showLot(active);
       text("second", active.remembered ? "Rescan" : "Second view");
       if (active.remembered) el("second").disabled = false;
       if (!budget.available) el("second").disabled = true;
