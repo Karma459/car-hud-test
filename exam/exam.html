@@ -21,15 +21,16 @@
 </head>
 <body>
 <h1>Gemma exam</h1>
-<p>100 held-out car photos (50 cars, 2 photos each) go to your Worker's online AI, twice each. Car HUD's own brain already answered them. Your access code is used only for these requests: it is not saved, logged or written to the results file.</p>
+<p>100 held-out car photos (50 cars, 2 photos each) go to your Worker's online AI, twice each. Car HUD's own brain already answered them. Your access code is used only for these requests: it is not saved, logged or written to the results file. Results are written into the exam folder after every answer (results.json), so nothing is lost and Start resumes where it stopped.</p>
 <label for="worker">Worker address</label>
 <input id="worker" type="text" autocomplete="off" spellcheck="false" placeholder="https://….workers.dev">
 <label for="code">HUD access code</label>
 <input id="code" type="password" autocomplete="off" spellcheck="false">
-<label for="files">Exam folder (E:\CarHUD\bench\gemma-exam: select all files inside it)</label>
-<input id="files" type="file" multiple accept=".jpg,.json">
+<label>Exam folder: E:\CarHUD\bench\gemma-exam</label>
+<button id="folder" class="quiet">Choose exam folder</button> <span id="folder-note"></span>
+<div id="fallback" hidden><label for="files">Or select every file in the folder</label><input id="files" type="file" multiple accept=".jpg,.json"></div>
 <div>
-  <button id="start" disabled>Start</button><button id="pause" class="quiet" disabled>Pause</button><button id="save" class="quiet" disabled>Save results</button>
+  <button id="start" disabled>Start</button><button id="pause" class="quiet" disabled>Pause</button><button id="save" class="quiet" disabled>Save a copy</button>
 </div>
 <table><tr><th></th><th>Gemma</th><th>Car HUD brain</th></tr>
   <tr><td>Asked</td><td class="n" id="asked">0</td><td class="n">—</td></tr>
