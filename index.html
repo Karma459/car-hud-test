@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UqgXhFzhp23wvRxGt4ZyZOQdpbHcc3jXhzfSNc8TtFI=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.76.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-x1FnoiA6KvB+XM5ukTML9GYVlu8MUukoRVZoV4aFsIc=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.77.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -94,6 +94,8 @@ h1 svg {color:var(--xenon)}
 #intro span {font-size:14px; color:var(--dim); line-height:1.5}
 
 /* Live switch: a frosted pill like the Camera app's controls. */
+/* v0.77 private radar: top-left of the camera, out of the way of Live and zoom. */
+#radar {position:absolute; left:10px; top:10px; z-index:5; width:96px; height:96px; pointer-events:none}
 #live-toggle {position:absolute; left:10px; bottom:10px; z-index:6; min-height:32px; padding:6px 12px 6px 24px;
   border-radius:16px; font-size:13px; font-weight:700; color:var(--ink);
   background:rgba(0,0,0,.45); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px)}
@@ -496,7 +498,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.76.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.77.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -510,6 +512,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       </div>
       <div id="checking-guide" hidden aria-hidden="true"></div>
       <div id="outlines" aria-hidden="true"></div>
+      <canvas id="radar" width="192" height="192" hidden aria-hidden="true"></canvas>
       <button id="live-toggle" type="button" aria-pressed="false" title="Live mode: point and hold to identify">Live</button>
       <button id="zoom" type="button" hidden aria-label="Zoom 1 times. Tap to zoom in.">1×</button>
       <div id="vin-hud" hidden aria-hidden="true"><span id="vin-hud-label"></span></div>
@@ -583,6 +586,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     <p>A tick in your hand when you tap the camera or a button. On Android the HUD also plays rhythms: a wind-up while you hold, sonar while the AI works, a rattle as the name decrypts, a signature for its rarity and a VIN typewriter. Needs System Haptics on in iPhone Settings.</p>
     <label class="option"><input id="apple-extras" type="checkbox" autocomplete="off"> Apple Vision extras (app 0.7, testing)</label>
     <p>Apple's camera motion, the glowing outline and the speed of moving cars. Off until a walk proves they help; on, test them against app 0.6's scanning. Takes effect the next time the camera starts. The papers reader is always on.</p>
+    <label class="option"><input id="radar-on" type="checkbox" autocomplete="off"> Radar (new)</label>
+    <p>A small map in the camera's corner of the cars around you: where each one is and how far, from the camera and the compass. Cars behind you stay as fading pings for a minute. Memory only: nothing is saved or sent, and it clears when the camera stops.</p>
     <label class="option"><input id="remember-cars" type="checkbox" checked autocomplete="off"> Remember scanned cars</label>
     <p>Pointing back at a car scanned on this page reuses its answer instead of spending a scan. Second view always asks again.</p>
     <label class="option"><input id="auto-second" type="checkbox" autocomplete="off"> Automatic second view</label>
@@ -639,7 +644,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.76.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.77.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -1231,7 +1236,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title2 = false ? "Car HUD" : "Car HUD 0.76.0-lab.1";
+      const title2 = false ? "Car HUD" : "Car HUD 0.77.0-lab.1";
       return [
         title2 + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -1371,7 +1376,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         recordStop();
         return;
       }
-      if (!recordStart({ app: document.documentElement.dataset.detector || "", page: false ? "" : "0.76.0-lab.1", apple: appleExtrasOn(), appleTrack: appleTrackOn() }, recordDone)) return;
+      if (!recordStart({ app: document.documentElement.dataset.detector || "", page: false ? "" : "0.77.0-lab.1", apple: appleExtrasOn(), appleTrack: appleTrackOn() }, recordDone)) return;
       recordFrom = performance.now();
       element("record-note").textContent = "";
       recordTick();
@@ -2859,8 +2864,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     return bars;
   }
   function barsNode(car) {
-    const wrap = document.createElement("div");
-    wrap.className = "spec-bars";
+    const wrap2 = document.createElement("div");
+    wrap2.className = "spec-bars";
     for (const b of specBars(car)) {
       const row = document.createElement("div");
       row.className = "spec-bar";
@@ -2881,9 +2886,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         n2.textContent = b.note;
         row.append(n2);
       }
-      wrap.append(row);
+      wrap2.append(row);
     }
-    return wrap;
+    return wrap2;
   }
 
   // src/app/haptics.mjs
@@ -4613,12 +4618,12 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     const form = node("form", null, "fix-form");
     form.hidden = true;
     const input = (id, label2, attrs) => {
-      const wrap = node("label", label2);
+      const wrap2 = node("label", label2);
       const box = node("input");
       box.id = id;
       Object.assign(box, attrs);
-      wrap.append(box);
-      form.append(wrap);
+      wrap2.append(box);
+      form.append(wrap2);
       return box;
     };
     const makes2 = node("datalist");
@@ -6917,6 +6922,127 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     };
   }
 
+  // src/app/radar.mjs
+  var FORGET_MS = 6e4;
+  var LIVE_MS = 1200;
+  var RANGE_M = 60;
+  var wrap = (d) => (d % 360 + 540) % 360 - 180;
+  var rad = (d) => d * Math.PI / 180;
+  var HALF_LONG = Math.tan(31.5 * Math.PI / 180);
+  function viewTanHalf(videoW, videoH, zoom = 1) {
+    if (!(videoW > 0 && videoH > 0)) return HALF_LONG / zoom;
+    return HALF_LONG * (videoW / Math.max(videoW, videoH)) / zoom;
+  }
+  function offsetDeg(box, W2, tanHalf) {
+    const u = ((box.x + box.w / 2) / W2 - 0.5) * 2;
+    return Math.atan(u * tanHalf) * 180 / Math.PI;
+  }
+  function radiusOf(metres, R) {
+    return R * Math.min(1, Math.log1p(Math.max(0, metres) / 5) / Math.log1p(RANGE_M / 5));
+  }
+  function createRadar() {
+    const pings = /* @__PURE__ */ new Map();
+    let heading = null;
+    return {
+      setHeading(deg) {
+        heading = Number.isFinite(deg) ? (deg % 360 + 360) % 360 : null;
+      },
+      heading: () => heading,
+      clear() {
+        pings.clear();
+      },
+      // items: [{id, box, metres, locked, tier}] for the cars seen on this pass.
+      update(at2, items, W2, tanHalf) {
+        for (const it of items) {
+          if (it.id == null || !(it.metres > 0)) continue;
+          const bearing = (heading ?? 0) + offsetDeg(it.box, W2, tanHalf);
+          const p = pings.get(it.id);
+          if (!p) {
+            pings.set(it.id, { bearing, metres: it.metres, seenAt: at2, locked: !!it.locked, tier: it.tier || null, fixedHeading: heading != null });
+            continue;
+          }
+          p.bearing = p.bearing + wrap(bearing - p.bearing) * 0.35;
+          p.metres = Math.exp(Math.log(p.metres) * 0.65 + Math.log(it.metres) * 0.35);
+          p.seenAt = at2;
+          p.locked = !!it.locked;
+          p.tier = it.tier || p.tier;
+        }
+        for (const [id, p] of pings) {
+          if (at2 - p.seenAt > FORGET_MS || heading == null && at2 - p.seenAt > LIVE_MS) pings.delete(id);
+        }
+      },
+      // Where to draw each ping, relative to where the phone points (up = straight ahead), radius R.
+      points(at2, R) {
+        const out = [];
+        for (const [id, p] of pings) {
+          const age = at2 - p.seenAt, live = age <= LIVE_MS;
+          const a = rad(wrap(p.bearing - (heading ?? 0))), r = radiusOf(p.metres, R);
+          out.push({
+            id,
+            x: Math.sin(a) * r,
+            y: -Math.cos(a) * r,
+            live,
+            locked: p.locked && live,
+            tier: p.tier,
+            alpha: live ? 1 : Math.max(0.15, 1 - age / FORGET_MS) * 0.6
+          });
+        }
+        return out;
+      },
+      size: () => pings.size
+    };
+  }
+  function drawRadar(canvas3, radar, at2, tanHalf) {
+    const ctx2 = canvas3?.getContext?.("2d");
+    if (!ctx2) return;
+    const s = canvas3.width, R = s / 2 - 3, c = s / 2, dpr = s / 96;
+    ctx2.clearRect(0, 0, s, s);
+    ctx2.save();
+    ctx2.translate(c, c);
+    ctx2.fillStyle = "rgba(10,12,14,.62)";
+    ctx2.beginPath();
+    ctx2.arc(0, 0, R, 0, 7);
+    ctx2.fill();
+    ctx2.strokeStyle = "rgba(168,216,255,.22)";
+    ctx2.lineWidth = dpr;
+    for (const m of [10, 30]) {
+      ctx2.beginPath();
+      ctx2.arc(0, 0, radiusOf(m, R), 0, 7);
+      ctx2.stroke();
+    }
+    const half2 = Math.atan(tanHalf);
+    ctx2.fillStyle = "rgba(168,216,255,.10)";
+    ctx2.beginPath();
+    ctx2.moveTo(0, 0);
+    ctx2.arc(0, 0, R, -Math.PI / 2 - half2, -Math.PI / 2 + half2);
+    ctx2.closePath();
+    ctx2.fill();
+    const tierColor = { Uncommon: "#5fd4c4", Rare: "#5aa9ff", Epic: "#c58cff", Legendary: "#ffb340" };
+    for (const p of radar.points(at2, R)) {
+      ctx2.globalAlpha = p.alpha;
+      ctx2.fillStyle = tierColor[p.tier] || (p.live ? "#e8eef4" : "#9aa4ad");
+      ctx2.beginPath();
+      ctx2.arc(p.x, p.y, (p.locked ? 3.6 : 2.6) * dpr, 0, 7);
+      ctx2.fill();
+      if (p.locked) {
+        ctx2.strokeStyle = "#a8d8ff";
+        ctx2.lineWidth = 1.5 * dpr;
+        ctx2.beginPath();
+        ctx2.arc(p.x, p.y, 6 * dpr, 0, 7);
+        ctx2.stroke();
+      }
+    }
+    ctx2.globalAlpha = 1;
+    ctx2.fillStyle = "#a8d8ff";
+    ctx2.beginPath();
+    ctx2.moveTo(0, -4 * dpr);
+    ctx2.lineTo(3 * dpr, 3 * dpr);
+    ctx2.lineTo(-3 * dpr, 3 * dpr);
+    ctx2.closePath();
+    ctx2.fill();
+    ctx2.restore();
+  }
+
   // src/app/ruler.mjs
   var HEIGHTS = {
     // pickups
@@ -7204,6 +7330,29 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         status(message);
       }
     });
+    const radar = createRadar(), radarOn = () => !!el("radar-on")?.checked;
+    let compassOn = false;
+    function radarPass(at2, subject) {
+      const canvas3 = el("radar");
+      if (!radarOn() || !canvas3) {
+        if (canvas3) canvas3.hidden = true;
+        return;
+      }
+      if (!compassOn) {
+        compassOn = true;
+        globalThis.addEventListener?.("deviceorientation", (e) => {
+          const h = e.webkitCompassHeading ?? (e.absolute && e.alpha != null ? 360 - e.alpha : null);
+          radar.setHeading(h == null ? null : h + (globalThis.screen?.orientation?.angle ?? 0));
+        });
+      }
+      const vw = video.videoWidth, vh = video.videoHeight, tanHalf = viewTanHalf(vw, vh, fieldZoom());
+      radar.update(at2, lastIds.filter((x) => x.box.kind !== "person" && x.id != null).map((x) => {
+        const locked = !!subject && x.id === subject.trackId;
+        return { id: x.id, box: x.box, locked, metres: rangeMetres(x.box, vw, vh, "", fieldZoom(), locked ? rulerHeight(subject) : null) };
+      }), W, tanHalf);
+      canvas3.hidden = false;
+      drawRadar(canvas3, radar, at2, tanHalf);
+    }
     const camSum = { x: 0, y: 0 };
     function rulerHeight(s) {
       if (!s) return null;
@@ -7633,6 +7782,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
             if (p) motPrints.set(t.id, p);
           }
           lastIds = boxes.map((b, i) => ({ box: b, id: ids[i] }));
+          radarPass(at2, subject);
           if (recording()) {
             recordPass({ at: at2, frame, boxes, lock: subject?.lock?.latest?.box, gyro: gyro.between(recordAt, at2), tilt: gyro.tilt(at2), turned: globalThis.screen?.orientation?.angle ?? globalThis.orientation ?? 0, fps: frames?.fps, detector: model?.backend, motion: nativeExtras()?.motion });
           }
@@ -7962,6 +8112,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       frames = null;
       scout = null;
       picker.clear();
+      radar.clear();
+      if (el("radar")) el("radar").hidden = true;
       session++;
       invalidate();
     }
@@ -8608,6 +8760,21 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   createControls(scanner);
   setupReceipt();
   setupHaptics();
+  {
+    const r = document.getElementById("radar-on");
+    if (r) {
+      try {
+        r.checked = localStorage.getItem("car-hud-radar") === "on";
+      } catch {
+      }
+      r.addEventListener("change", () => {
+        try {
+          localStorage.setItem("car-hud-radar", r.checked ? "on" : "off");
+        } catch {
+        }
+      });
+    }
+  }
   {
     const apple = document.getElementById("apple-extras");
     if (apple) {
