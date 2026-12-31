@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fM595IEd//s2RjbZG33swdNCMFndpjv/83XmrkGkh10=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.71.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-p36UdC/7I2X9DrHnIdm+5brIqY+BI/W0D2eeNToflKc=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.71.1-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -286,7 +286,8 @@ h1 svg {color:var(--xenon)}
 #garage-stats {font:600 13px var(--numbers); color:var(--dim)}
 #garage-compare,#garage-export {min-height:36px; padding:6px 12px; font-size:14px}
 #garage-compare[aria-pressed="true"] {background:var(--xenon); color:#06121c}
-#garage-list {display:flex; gap:10px; overflow-x:auto; padding-bottom:4px; scroll-snap-type:x proximity; scrollbar-width:none}
+#garage-list {display:flex; gap:10px; overflow-x:auto; overflow-y:hidden; padding-bottom:4px; scroll-snap-type:x proximity; scrollbar-width:none;
+  overscroll-behavior-x:contain; -webkit-overflow-scrolling:touch; touch-action:pan-x pan-y}
 .garage-card {flex:0 0 138px; display:flex; flex-direction:column; align-items:flex-start; gap:4px; padding:7px 7px 9px;
   text-align:left; scroll-snap-align:start; background:var(--graphite); border-radius:14px}
 .garage-card[aria-expanded="true"] {box-shadow:inset 0 0 0 1.5px var(--xenon)}
@@ -475,7 +476,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.71.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.71.1-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -524,7 +525,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         <label>Show <select id="garage-filter"><option value="all">All</option><option value="confirmed">Confirmed</option><option value="guesses">Guesses</option></select></label>
       </div>
       <p id="compare-hint" hidden>Tap two cars to compare them.</p>
-      <div id="garage-list"></div>
+      <div id="garage-list" data-scroll-x></div>
       <div id="garage-compare-view" hidden></div>
       <div id="garage-detail" hidden></div>
     </section>
@@ -616,7 +617,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.71.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.71.1-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -1190,7 +1191,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title2 = false ? "Car HUD" : "Car HUD 0.71.0-lab.1";
+      const title2 = false ? "Car HUD" : "Car HUD 0.71.1-lab.1";
       return [
         title2 + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -2862,7 +2863,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     return pad;
   }
   function addSwitch(host) {
-    if (!IOS || !host || host.querySelector(":scope > .hx")) return;
+    if (!IOS || !host || host.closest("[data-scroll-x]") || host.querySelector(":scope > .hx")) return;
     if (getComputedStyle(host).position === "static") host.style.position = "relative";
     const box = realSwitch("hx");
     box.addEventListener("click", (event) => {
@@ -2876,6 +2877,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     host.append(box);
   }
   function tickOnTap() {
+    if (nativeHaptic()) document.addEventListener("click", (e) => {
+      const b = e.target.closest?.("button");
+      if (b && !b.disabled && performance.now() >= busyUntil) buzz("tap");
+    }, true);
     if (!IOS) return;
     document.querySelectorAll("button").forEach(addSwitch);
     new MutationObserver((changes) => {
@@ -5988,7 +5993,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       el("garage-compare").hidden = tiers.length < 2;
       el("compare-hint").hidden = !comparing;
       if (tiers.length < 2) comparing = false;
-      el("garage-list").replaceChildren(...shown.map((e) => {
+      const row = el("garage-list"), keepX = row.scrollLeft;
+      row.replaceChildren(...shown.map((e) => {
         const b = node2("button", null, "garage-card");
         b.type = "button";
         b.dataset.id = e.id;
@@ -6030,6 +6036,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         });
         return b;
       }));
+      row.scrollLeft = keepX;
       renderCompare(shown);
       const open = !comparing && shown.find((e) => e.id === openId && e.car);
       const panel = el("garage-detail");
@@ -6051,14 +6058,14 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       }
       rows.push(["Views", car.views === 2 ? "Two views" : "One view"]);
       for (const [label2, value] of rows) {
-        const row = node2("div");
-        row.append(node2("dt", label2), node2("dd", value));
-        list.append(row);
+        const row2 = node2("div");
+        row2.append(node2("dt", label2), node2("dd", value));
+        list.append(row2);
       }
       if (open.savedAt) {
-        const row = node2("div");
-        row.append(node2("dt", "Seen"), node2("dd", DAY.format(open.savedAt)));
-        list.append(row);
+        const row2 = node2("div");
+        row2.append(node2("dt", "Seen"), node2("dd", DAY.format(open.savedAt)));
+        list.append(row2);
       }
       const remove = node2("button", "Remove from log", "garage-remove");
       remove.type = "button";
