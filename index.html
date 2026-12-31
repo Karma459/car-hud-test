@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-VXo73yyZXG82i0IaiBP2HSjPhQPwrClpwGRacOMo94E=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.72.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-5JcA8FvddIUQaNVNIBknSBWwr1452jaSk2VGvbkXaao=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.73.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -31,6 +31,7 @@
   --guess:#ffb340;         /* camera guess, unsure */
   --ok:#4cd98a;            /* two views agree, VIN checked */
   --live:#ff453a;          /* Live mode on */
+  --uncommon:#5fd4c4;      /* rarity tier; green stays for "checked" */
   --glass:rgba(12,14,17,.74);
   --numbers:ui-rounded, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   /* aliases kept for markup that JS writes */
@@ -123,7 +124,7 @@ h1 svg {color:var(--xenon)}
   font:600 12px/20px -apple-system,system-ui,sans-serif; color:var(--ink); padding:0 8px; border-radius:6px;
   background:var(--glass); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
   box-shadow:inset 2px 0 0 var(--xenon)}
-#outlines .ghost[data-tier="Uncommon"]::after {box-shadow:inset 2px 0 0 var(--ok)}
+#outlines .ghost[data-tier="Uncommon"]::after {box-shadow:inset 2px 0 0 var(--uncommon)}
 #outlines .ghost[data-tier="Rare"]::after {box-shadow:inset 2px 0 0 #5aa9ff}
 #outlines .ghost[data-tier="Epic"]::after {box-shadow:inset 2px 0 0 #c084fc}
 #outlines .ghost[data-tier="Legendary"]::after {box-shadow:inset 2px 0 0 #ffc533}
@@ -259,7 +260,7 @@ h1 svg {color:var(--xenon)}
 #tag #tag-tier {display:inline-block; margin:0 0 5px; color:#0b0c0e}
 /* Scoped to the chips: the camera outlines carry data-tier too, and an unscoped
    rule painted them as solid green or blue boxes over the car (v0.19-v0.23 bug). */
-:is(#tag-tier,.tier)[data-tier="Uncommon"] {background:var(--ok)}
+:is(#tag-tier,.tier)[data-tier="Uncommon"] {background:var(--uncommon)}   /* v0.73: teal, so green only ever means checked */
 .tier[data-tier="VIN"] {background:var(--ok)}
 :is(#tag-tier,.tier)[data-tier="Rare"] {background:#5aa9ff}
 :is(#tag-tier,.tier)[data-tier="Epic"] {background:#c084fc}
@@ -279,25 +280,39 @@ h1 svg {color:var(--xenon)}
 .spec-bar small {grid-column:2 / 4; color:var(--guess); font-size:12px; margin-top:-3px}
 @keyframes grow {from {width:0}}
 
-/* ---------- Scanned cars ---------- */
-#garage {margin:14px 0}
-.garage-head {display:flex; align-items:center; gap:10px; margin:0 2px 8px}
-#garage h2 {font-size:20px; font-weight:700; letter-spacing:-.3px; margin:0 auto 0 0}
-#garage-stats {font:600 13px var(--numbers); color:var(--dim)}
-#garage-compare,#garage-export {min-height:36px; padding:6px 12px; font-size:14px}
-#garage-compare[aria-pressed="true"] {background:var(--xenon); color:#06121c}
-#garage-list {display:flex; gap:10px; overflow-x:auto; overflow-y:hidden; padding-bottom:4px; scroll-snap-type:x proximity; scrollbar-width:none;
-  overscroll-behavior-x:contain; -webkit-overflow-scrolling:touch; touch-action:pan-x pan-y}
-.garage-card {flex:0 0 138px; display:flex; flex-direction:column; align-items:flex-start; gap:4px; padding:7px 7px 9px;
-  text-align:left; scroll-snap-align:start; background:var(--graphite); border-radius:14px}
-.garage-card[aria-expanded="true"] {box-shadow:inset 0 0 0 1.5px var(--xenon)}
-.garage-card[aria-pressed="true"] {box-shadow:inset 0 0 0 2px var(--xenon)}
-.garage-card img {width:100%; height:76px; object-fit:cover; border-radius:9px; background:#000}
-.garage-card strong {font-size:14px; line-height:1.2}
-.garage-card span {font-size:12px; color:var(--dim)}
-.garage-card .tier {margin:2px 0}
+/* ---------- Scanned cars (v0.73 overhaul) ----------
+   One grouped log, read like the HUD's own tag: the left edge says how sure the name is (green: VIN
+   or your fix, amber: a camera guess), rarity and proof sit at the right, details open under the car. */
+#garage {margin:18px 0 14px}
+.garage-head {display:flex; align-items:flex-end; gap:8px; margin:0 2px 10px}
+.garage-title {margin-right:auto; min-width:0}
+#garage h2 {font-size:20px; font-weight:700; letter-spacing:-.3px; margin:0}
+#garage-stats {display:block; margin-top:2px; font:600 12.5px var(--numbers); color:var(--dim); font-variant-numeric:tabular-nums}
+#garage-compare,#garage-export {min-height:40px; padding:6px 12px; font-size:14px; background:none; color:var(--xenon); box-shadow:inset 0 0 0 1px var(--rule)}
+#garage-compare[aria-pressed="true"] {background:var(--xenon); color:#06121c; box-shadow:none}
+#garage-list {display:block; background:var(--graphite); border-radius:16px; overflow:hidden}
+.garage-card {--edge:var(--guess); position:relative; display:grid; grid-template-columns:56px minmax(0,1fr) auto; align-items:center; gap:12px;
+  width:100%; min-height:64px; padding:10px 14px 10px 16px; border-radius:0; text-align:left; background:none;
+  box-shadow:inset 3px 0 0 var(--edge)}
+.garage-card + .garage-card, .garage-card + #garage-detail + .garage-card, .garage-more {border-top:.5px solid var(--rule)}
+.garage-card[data-proof="vin"], .garage-card[data-proof="fixed"] {--edge:var(--ok)}
+.garage-card[data-proof="pending"] {--edge:#4a4f55}
+.garage-card[aria-expanded="true"] {background:#202327}
+.garage-card[aria-pressed="true"] {background:rgba(168,216,255,.12); box-shadow:inset 3px 0 0 var(--xenon)}
+.garage-card img, .garage-thumb {width:56px; height:42px; object-fit:cover; border-radius:6px; background:#0b0c0e; max-height:none}
+.garage-thumb {display:block; background:linear-gradient(135deg,#202327,#0b0c0e)}
+.garage-words {display:grid; gap:2px; min-width:0}
+.garage-words strong {font-size:15px; font-weight:650; line-height:1.25; letter-spacing:-.2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.garage-words span {font:500 12.5px var(--numbers); color:var(--dim); font-variant-numeric:tabular-nums}
+.garage-marks {display:flex; flex-direction:column; align-items:flex-end; gap:4px}
+.garage-card .tier {margin:0}
+.garage-more {display:block; width:100%; min-height:48px; border-radius:0; background:none; color:var(--xenon); font-size:14px}
 #compare-hint {margin:0 2px 8px}
-#garage-detail,#garage-compare-view {margin-top:8px; padding:12px 14px; background:var(--graphite); border-radius:16px}
+#garage-compare-view {margin-top:8px; padding:12px 14px; background:var(--graphite); border-radius:16px}
+#garage-detail {padding:4px 16px 14px 19px; background:#202327; box-shadow:inset 3px 0 0 var(--xenon); animation:open .18s ease-out}
+@keyframes open {from {opacity:0; transform:translateY(-4px)}}
+@media (prefers-reduced-motion:reduce) {#garage-detail {animation:none}}
+.spec-bars:empty {display:none}
 #garage-detail dl {margin:0; display:grid}
 #garage-detail dl div {display:flex; justify-content:space-between; gap:12px; font-size:15px; padding:7px 0; border-bottom:.5px solid var(--rule)}
 #garage-detail dl div:last-child {border-bottom:0}
@@ -312,6 +327,10 @@ h1 svg {color:var(--xenon)}
 
 /* ---------- Settings and tools: grouped like iOS Settings ---------- */
 details {background:var(--graphite); border-radius:16px; margin:10px 0; padding:0 14px; overflow-wrap:anywhere}
+/* v0.73: the panels under the camera read as one group with hairlines, not a stack of cards. */
+main > details {margin:0; border-radius:0; border-top:.5px solid var(--rule)}
+#scene + details {margin-top:14px; border-top:0; border-radius:16px 16px 0 0}
+main > details:last-of-type {border-radius:0 0 16px 16px}
 details[open] {padding-bottom:12px}
 summary {list-style:none; min-height:50px; display:flex; align-items:center; justify-content:space-between; gap:10px;
   cursor:pointer; padding:12px 0; font-size:16px; font-weight:600}
@@ -442,9 +461,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 .fix-actions button {flex:1; padding:12px; border-radius:10px; border:0; font-weight:700}
 .fix-actions button[type=submit] {background:var(--xenon); color:#000}
 /* v0.31 car log tools: sort and filter, and removing one car. */
-#garage-tools {display:flex; gap:12px; margin:6px 0 10px; font-size:13px; color:#fffa}
-#garage-tools select {font-size:16px; margin-left:6px; background:#111; color:#fff; border:1px solid #fff3; border-radius:8px; padding:4px 6px}
-.garage-remove {margin-top:10px; background:none; border:1px solid #fff3; color:#ff8a80; border-radius:10px; padding:10px 14px}
+#garage-tools {display:flex; gap:8px; margin:0 0 10px}
+#garage-tools label {display:flex; align-items:center; gap:6px; margin:0; font-size:13px; color:var(--dim)}
+#garage-tools select {font-size:16px; min-height:36px; padding:4px 8px; background:var(--raised); color:var(--ink); border-radius:10px}
+.garage-remove {margin-top:10px; background:none; box-shadow:inset 0 0 0 1px var(--rule); color:#ff8a80; border-radius:10px; padding:10px 14px}
 /* v0.31 gliding HUD: the lock box and tag ease to each new position (about 4 camera
    frames), so detector updates no longer make them jump. data-snap skips it on a new lock. */
 /* v0.46: the lock box glides by script on every display frame (glide.mjs); no CSS easing behind the car. */
@@ -476,7 +496,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.72.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.73.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -519,7 +539,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="second" type="button" disabled>Second view</button>
     </div>
     <section id="garage" hidden aria-label="Scanned cars">
-      <div class="garage-head"><h2>Scanned cars</h2><span id="garage-stats"></span><button id="garage-compare" type="button">Compare</button><button id="garage-export" type="button">Export</button></div>
+      <div class="garage-head"><div class="garage-title"><h2>Scanned cars</h2><span id="garage-stats"></span></div><button id="garage-compare" type="button">Compare</button><button id="garage-export" type="button">Export</button></div>
       <div id="garage-tools" hidden>
         <label>Sort <select id="garage-sort"><option value="newest">Newest</option><option value="name">Name</option><option value="rarity">Rarity</option></select></label>
         <label>Show <select id="garage-filter"><option value="all">All</option><option value="confirmed">Confirmed</option><option value="guesses">Guesses</option></select></label>
@@ -619,7 +639,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.72.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.73.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -1211,7 +1231,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title2 = false ? "Car HUD" : "Car HUD 0.72.0-lab.1";
+      const title2 = false ? "Car HUD" : "Car HUD 0.73.0-lab.1";
       return [
         title2 + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -5745,6 +5765,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   // src/app/garage.mjs
   var KEEP_MS4 = 15 * 60 * 1e3;
   var MAX = 150;
+  var SHOW_FIRST = 6;
   var LOG_KEY = "car-hud-log";
   var remember = () => document.getElementById("remember-cars")?.checked !== false;
   var DAY = new Intl.DateTimeFormat(void 0, { month: "short", day: "numeric" });
@@ -5928,7 +5949,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     const drop = (e) => {
       if (e?.thumb?.startsWith("blob:")) URL.revokeObjectURL(e.thumb);
     };
-    let serial = 0, openId = null, comparing = false, picks = [];
+    let serial = 0, openId = null, comparing = false, picks = [], showAll = false;
     try {
       for (const s of JSON.parse(localStorage.getItem(LOG_KEY)) || []) {
         if (!s?.car?.make) continue;
@@ -6013,11 +6034,15 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       el("garage-compare").hidden = tiers.length < 2;
       el("compare-hint").hidden = !comparing;
       if (tiers.length < 2) comparing = false;
-      const row = el("garage-list"), keepX = row.scrollLeft;
-      row.replaceChildren(...shown.map((e) => {
+      const row = el("garage-list"), panel = el("garage-detail");
+      const openIn = shown.findIndex((e) => e.id === openId);
+      const limit = comparing || showAll || shown.length <= SHOW_FIRST + 1 ? shown.length : Math.max(SHOW_FIRST, openIn + 1);
+      const cards = shown.slice(0, limit).map((e) => {
         const b = node2("button", null, "garage-card");
         b.type = "button";
         b.dataset.id = e.id;
+        const proven2 = e.car?.source === "vin";
+        b.dataset.proof = !e.car ? "pending" : proven2 ? "vin" : e.car.fixed ? "fixed" : "guess";
         b.setAttribute("aria-expanded", String(openId === e.id));
         if (comparing) b.setAttribute("aria-pressed", String(picks.includes(e.id)));
         if (e.thumb) {
@@ -6025,28 +6050,30 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           img.src = e.thumb;
           img.alt = "";
           b.append(img);
-        }
+        } else b.append(node2("i", null, "garage-thumb"));
+        const words2 = node2("span", null, "garage-words");
+        words2.append(
+          node2("strong", e.car ? labelFor(e.car) : "Identifying…"),
+          node2("span", e.car ? (e.car.years ? yearText(e.car.years) + (proven2 ? "" : "?") : "Year ?") + " · " + (e.saved && e.savedAt ? DAY.format(e.savedAt) : worthText(e.car)) : "Reply on its way")
+        );
+        const marks = node2("span", null, "garage-marks");
         const tier = e.car && rarity(e.car);
-        if (tier) {
+        if (tier && tier !== "Common") {
           const t = node2("em", tier, "tier");
           t.dataset.tier = tier;
-          b.append(t);
+          marks.append(t);
         }
-        const proven2 = e.car?.source === "vin";
         if (proven2) {
           const v = node2("em", "VIN ✓", "tier");
           v.dataset.tier = "VIN";
-          b.append(v);
+          marks.append(v);
         }
         if (e.car?.fixed) {
           const v = node2("em", "Fixed ✓", "tier");
           v.dataset.tier = "VIN";
-          b.append(v);
+          marks.append(v);
         }
-        b.append(
-          node2("strong", e.car ? labelFor(e.car) : "Identifying…"),
-          node2("span", e.car ? (e.car.years ? yearText(e.car.years) + (proven2 ? "" : "?") : "Year ?") + " · " + (e.saved && e.savedAt ? DAY.format(e.savedAt) : worthText(e.car)) : "Reply on its way")
-        );
+        b.append(words2, marks);
         b.addEventListener("click", () => {
           if (comparing) {
             if (!e.car) return;
@@ -6055,14 +6082,33 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           render2();
         });
         return b;
-      }));
-      row.scrollLeft = keepX;
+      });
+      el("garage").append(panel);
+      row.replaceChildren(...cards);
+      if (limit < shown.length) {
+        const more = node2("button", "Show all " + shown.length + " cars", "garage-more");
+        more.type = "button";
+        more.addEventListener("click", () => {
+          showAll = true;
+          render2();
+        });
+        row.append(more);
+      } else if (showAll && shown.length > SHOW_FIRST + 1) {
+        const less = node2("button", "Show fewer", "garage-more");
+        less.type = "button";
+        less.addEventListener("click", () => {
+          showAll = false;
+          render2();
+        });
+        row.append(less);
+      }
       renderCompare(shown);
       const open = !comparing && shown.find((e) => e.id === openId && e.car);
-      const panel = el("garage-detail");
       panel.hidden = !open;
       panel.replaceChildren();
       if (!open) return;
+      const at2 = cards.find((c) => c.dataset.id === String(open.id));
+      if (at2) at2.after(panel);
       const car = open.car, list = node2("dl");
       const proven = car.source === "vin", q = proven ? "" : "?";
       const rows = [
