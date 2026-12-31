@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-sAqQa0thZc/AakfH/O+/I3/9XXwFPM5q9d1dzkEYHHU=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.69.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fM595IEd//s2RjbZG33swdNCMFndpjv/83XmrkGkh10=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.71.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -232,6 +232,11 @@ h1 svg {color:var(--xenon)}
   color:#06121c; background:var(--xenon); padding:0 8px; border-radius:6px}
 #vin-hud[data-state="wait"] #vin-hud-label {background:var(--guess)}
 #vin-hud[data-state="found"] #vin-hud-label {background:var(--ok)}
+/* v0.70: papers read on the phone (sticker, tire, VIN label) share the VIN frame's states */
+#vin-hud[data-state="paper"] {border-color:rgba(255,255,255,.45)} #vin-hud[data-state="paper"]::after {opacity:.3}
+#vin-hud[data-state="reading"] {border:2px solid var(--xenon); box-shadow:inset 0 0 30px rgba(168,216,255,.12)}
+#vin-hud[data-state="papers"] {border:2px solid var(--ok)} #vin-hud[data-state="papers"]::after {display:none}
+#vin-hud[data-state="papers"] #vin-hud-label {background:var(--ok)}
 
 
 /* ---------- Below the camera: what's locked right now ---------- */
@@ -462,12 +467,15 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 #outline.fresh polygon {animation:trace .7s ease-out}
 @keyframes trace {from {stroke-dasharray:0 4; opacity:1} to {stroke-dasharray:4 0; opacity:.55}}
 @media (prefers-reduced-motion: reduce) { #outline.fresh polygon {animation:none} }
+
+/* v0.71: a range measured by the named car's own height reads brighter than a body-type guess */
+#range[data-ruler="true"] {color:#7ff3ff}
 </style>
 </head>
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.69.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.71.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -608,7 +616,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.69.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.71.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -959,7 +967,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   });
   var delay = (value) => Math.max(0, Math.min(999999, Math.round(Number.isFinite(value) ? value : 0)));
   var pixels = (value) => Math.max(0, Math.min(16384, Math.floor(Number.isFinite(value) ? value : 0)));
-  var keyIn = (map, key2, other) => typeof key2 === "string" && Object.hasOwn(map, key2) ? map[key2] : other;
+  var keyIn = (map, key3, other) => typeof key3 === "string" && Object.hasOwn(map, key3) ? map[key3] : other;
   var formats = {
     "worker-wasm": "Background WASM",
     "worker-webgl": "Background GPU",
@@ -1080,15 +1088,15 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     target(w, h, fill) {
       if (this.last) this.last.scale = pixels(w) + "×" + pixels(h) + " px" + (Number.isFinite(fill) ? " · " + Math.round(Math.max(0, Math.min(1, fill)) * 100) + "% of width" : "");
     }
-    event(key2, now3, reason, checkMs) {
-      if (typeof key2 !== "string" || !Object.hasOwn(labels, key2)) return;
-      if (key2 === "opening") {
+    event(key3, now3, reason, checkMs) {
+      if (typeof key3 !== "string" || !Object.hasOwn(labels, key3)) return;
+      if (key3 === "opening") {
         this.clear();
-        this.startup = key2;
+        this.startup = key3;
         return;
       }
-      if (["ready", "loading", "off"].includes(key2)) {
-        this.startup = key2;
+      if (["ready", "loading", "off"].includes(key3)) {
+        this.startup = key3;
         if (this.last && !this.last.done) {
           if (this.last.request.startsWith(networkKinds.pending)) this.last.request = networkKinds.cancel;
           if (this.last.lock === "checking") this.last.lock = "ended before selection";
@@ -1098,69 +1106,69 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       }
       const a = this.last;
       if (!a || a.done) {
-        this.startup = key2;
+        this.startup = key3;
         return;
       }
       const time = delay(now3 - a.at) + " ms";
-      if (key2 === "detect") {
+      if (key3 === "detect") {
         a.passes = 1;
         return;
       }
-      if (key2 === "focus") {
+      if (key3 === "focus") {
         a.passes = 2;
         return;
       }
-      if (key2 === "stable") {
+      if (key3 === "stable") {
         a.acquired = true;
         a.acquiredAt = time;
         a.lock = "acquired at " + time;
         return;
       }
-      if (key2 === "gap" || key2 === "cancel" || key2 === "lost") {
-        const lost = key2 === "lost" || key2 === "cancel" && reason !== "gap";
+      if (key3 === "gap" || key3 === "cancel" || key3 === "lost") {
+        const lost = key3 === "lost" || key3 === "cancel" && reason !== "gap";
         a.hidden = !lost;
         const cause = keyIn(reasonKinds, reason, "");
         a.lock = (a.acquired ? "acquired then " : "") + (lost ? "lost" : "hidden") + " at " + time + (cause ? " · " + cause : "");
         if (lost && Number.isFinite(checkMs) && checkMs >= 0) a.lock += " · local check " + delay(checkMs) + " ms";
-        if (key2 === "cancel" && a.attempted) a.request = networkKinds.cancel;
+        if (key3 === "cancel" && a.attempted) a.request = networkKinds.cancel;
         if (lost) a.done = true;
         return;
       }
-      if (a.hidden && ["result", "demo", "vin", "local", "locked"].includes(key2)) {
+      if (a.hidden && ["result", "demo", "vin", "local", "locked"].includes(key3)) {
         a.hidden = false;
         a.lock = "reacquired at " + time;
         return;
       }
-      if (Object.hasOwn(failureKinds, key2)) {
-        a.lock = (a.acquired ? "acquired then stopped" : "rejected") + " · " + failureKinds[key2] + " at " + time;
+      if (Object.hasOwn(failureKinds, key3)) {
+        a.lock = (a.acquired ? "acquired then stopped" : "rejected") + " · " + failureKinds[key3] + " at " + time;
         a.done = true;
         return;
       }
-      if (key2 === "duplicate") {
+      if (key3 === "duplicate") {
         a.request = "not requested · duplicate view";
         return;
       }
-      if (key2 === "pixels" || key2 === "quality") {
+      if (key3 === "pixels" || key3 === "quality") {
         a.lock = "acquired then released at " + time;
-        a.request = "not requested · " + labels[key2];
+        a.request = "not requested · " + labels[key3];
         a.done = true;
         return;
       }
-      if (key2 === "limit" && !a.attempted) {
+      if (key3 === "limit" && !a.attempted) {
         a.request = "not requested · local limit";
         return;
       }
-      if (Object.hasOwn(networkKinds, key2)) {
-        if (key2 === "pending") a.attempted = true;
-        else a.fail = key2;
-        a.request = networkKinds[key2] + " at " + time;
+      if (Object.hasOwn(networkKinds, key3)) {
+        if (key3 === "pending") a.attempted = true;
+        else a.fail = key3;
+        a.request = networkKinds[key3] + " at " + time;
         return;
       }
-      if (Object.hasOwn(modelKinds, key2)) {
-        a.answer = key2;
-        if (a.attempted) a.request = key2 === "invalid" ? "Network · reply received" : "Network · answered";
-        a.outcome = modelKinds[key2] + " at " + time;
-        if (key2 === "noTarget") {
+      if (Object.hasOwn(modelKinds, key3)) {
+        a.answer = key3;
+        if (a.attempted) a.request = key3 === "invalid" ? "Network · reply received" : "Network · answered";
+        a.outcome = modelKinds[key3] + " at " + time;
+        if (key3 === "noTarget") {
           a.lock = "acquired then released";
           a.done = true;
         }
@@ -1182,9 +1190,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.69.0-lab.1";
+      const title2 = false ? "Car HUD" : "Car HUD 0.71.0-lab.1";
       return [
-        title + " · " + a.action + " · " + a.mode,
+        title2 + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
         a.boot,
         a.passes + " local " + (a.passes === 1 ? "pass" : "passes") + (a.scale ? " · " + a.scale : "") + (a.acquiredAt && !a.lock.startsWith("acquired at") ? " · lock at " + a.acquiredAt : ""),
@@ -1350,13 +1358,13 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     window.addEventListener("pagehide", clearReceipt);
     render();
   }
-  function stage(key2, reason, checkMs) {
+  function stage(key3, reason, checkMs) {
     const label2 = element("scan-stage");
-    label2.hidden = key2 === "off";
-    label2.dataset.state = key2;
-    label2.textContent = labels[key2] || labels.error;
-    receipt.event(key2, performance.now(), reason, checkMs);
-    if (key2 === "off") element("scan-info").open = false;
+    label2.hidden = key3 === "off";
+    label2.dataset.state = key3;
+    label2.textContent = labels[key3] || labels.error;
+    receipt.event(key3, performance.now(), reason, checkMs);
+    if (key3 === "off") element("scan-info").open = false;
     render();
   }
   function startReceipt(mode, action, t) {
@@ -1610,12 +1618,12 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   }
   function localAssets() {
     const files = /* @__PURE__ */ new Map();
-    let key2 = 0;
+    let key3 = 0;
     self.fetch = (resource, options) => {
       const url = typeof resource === "string" ? resource : resource.url;
       if ((options?.method || "GET") !== "GET") return Promise.reject(Error("Unexpected method"));
       return new Promise((resolve, reject) => {
-        const id = ++key2;
+        const id = ++key3;
         files.set(id, { resolve, reject });
         self.postMessage({ kind: "asset", id, url });
       });
@@ -1741,7 +1749,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   async function startDetectorWorker({ gpu = gpuStart(), gpuLimit = GPU_LIMIT_MS } = {}) {
     const controller = new AbortController();
     const signal = controller.signal;
-    let worker, blob, open = true, pending = null, key2 = 0, timer;
+    let worker, blob, open = true, pending = null, key3 = 0, timer;
     let close = function(error = Error("Local detector stopped")) {
       if (!open) return;
       open = false;
@@ -1755,7 +1763,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     function ask(data, transfer, limit) {
       if (!open || pending) return Promise.reject(Error("Detector unavailable"));
       return new Promise((resolve, reject) => {
-        const id = ++key2;
+        const id = ++key3;
         pending = { id, kind: data.kind, resolve, reject };
         clearTimeout(timer);
         timer = setTimeout(() => close(Error("Detector timed out")), limit);
@@ -1919,7 +1927,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   function createFingerprints({ storage = globalThis.localStorage, timeoutMs: TIMEOUT_MS = 2500, enabled = () => true, onState = () => {
   }, model: modelFile = [PRINT_MODEL, PRINT_FILES.get(PRINT_MODEL)] } = {}) {
     const files = new Map([...PRINT_FILES, modelFile]);
-    let state = "idle", worker = null, urls = [], key2 = 0, slow = 0, controller = null, reason = "", lastMs = 0;
+    let state = "idle", worker = null, urls = [], key3 = 0, slow = 0, controller = null, reason = "", lastMs = 0;
     const waiting = /* @__PURE__ */ new Map();
     const read2 = () => {
       try {
@@ -2022,7 +2030,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           pixels2[base + 2 * plane + i] = d[i * 4 + 2] / 255;
         }
       });
-      const id = ++key2;
+      const id = ++key3;
       const started = performance.now();
       lastMs = 0;
       const result = await new Promise((done) => {
@@ -2188,7 +2196,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   }
   async function startYoloxWorker({ size = YOLOX_SIZE, loadMs = 6e4, gpu = !!globalThis.navigator?.gpu } = {}) {
     const controller = new AbortController(), signal = controller.signal;
-    let worker, urls = [], open = true, pending = null, key2 = 0, timer;
+    let worker, urls = [], open = true, pending = null, key3 = 0, timer;
     const close = (error = Error("Local detector stopped")) => {
       if (!open) return;
       open = false;
@@ -2202,7 +2210,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     function ask(data, transfer, limit) {
       if (!open || pending) return Promise.reject(Error("Detector unavailable"));
       return new Promise((resolve, reject) => {
-        const id = ++key2;
+        const id = ++key3;
         pending = { id, kind: data.kind, resolve, reject };
         clearTimeout(timer);
         timer = setTimeout(() => close(Error("Detector timed out")), limit);
@@ -3152,11 +3160,11 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     target.replaceChildren(label2.slice(0, -1), mark);
   }
   var HALF_FOV = Math.tan(31.5 * Math.PI / 180);
-  function rangeMetres(box, videoW, videoH, body = "", zoom = 1) {
+  function rangeMetres(box, videoW, videoH, body = "", zoom = 1, height = null) {
     if (!(videoW > 0 && videoH > 0) || box.y <= 1.5 || box.y + box.h >= H - 1.5 || box.h < 8) return null;
     const focal = zoom * Math.max(videoW, videoH) / 2 / HALF_FOV;
     const shownH = Math.min(videoH, videoW * H / W);
-    const tall = /suv|truck|pickup|van|utility|crossover/i.test(body) ? 1.8 : /sedan|coupe|hatch|wagon|convertible/i.test(body) ? 1.45 : 1.6;
+    const tall = height > 0.8 && height < 3.5 ? height : /suv|truck|pickup|van|utility|crossover/i.test(body) ? 1.8 : /sedan|coupe|hatch|wagon|convertible/i.test(body) ? 1.45 : 1.6;
     const metres = tall * focal / (box.h / H * shownH);
     return metres > 1 && metres < 200 ? metres : null;
   }
@@ -3183,7 +3191,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     }
     requestAnimationFrame(glideLoop);
   }
-  function draw(box, previous, body = "") {
+  function draw(box, previous, body = "", height = null) {
     el("checking-guide").hidden = true;
     const frame = el("lockbox").style;
     const hud = el("hud"), tag = el("tag"), video = el("preview");
@@ -3202,7 +3210,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       gliding = true;
       requestAnimationFrame(glideLoop);
     }
-    text("range", rangeText(rangeMetres(box, video.videoWidth, video.videoHeight, body, fieldZoom())));
+    text("range", rangeText(rangeMetres(box, video.videoWidth, video.videoHeight, body, fieldZoom(), height)));
+    el("range").dataset.ruler = height ? "true" : "false";
     hud.hidden = false;
     const p = placeTag(box, video.clientWidth, video.clientHeight, tag.offsetWidth, tag.offsetHeight, previous);
     const pos = (name, x, y) => {
@@ -3975,10 +3984,10 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         if (!votes) return [];
         const order = Array.from({ length: n2 }, (_, g) => g).sort((a, b) => sum[b] - sum[a]), seen = /* @__PURE__ */ new Set(), out = [];
         for (const g of order) {
-          const gen = world.gens[g], key2 = modelKey(gen), score = sum[g] / votes;
+          const gen = world.gens[g], key3 = modelKey(gen), score = sum[g] / votes;
           if (out.length && score < out[0].score - gap) break;
-          if (seen.has(key2)) continue;
-          seen.add(key2);
+          if (seen.has(key3)) continue;
+          seen.add(key3);
           out.push({ gen, score });
           if (out.length >= k) break;
         }
@@ -4432,8 +4441,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     ["Built", [["Maker", "Manufacturer"], ["Plant", "PlantCity"], ["State", "PlantState"], ["Country", "PlantCountry"]]]
   ];
   function groups(row) {
-    return GROUPS.map(([title, fields2]) => [title, fields2.flatMap(([label2, key2, fmt]) => {
-      const v = clean(row?.[key2]);
+    return GROUPS.map(([title2, fields2]) => [title2, fields2.flatMap(([label2, key3, fmt]) => {
+      const v = clean(row?.[key3]);
       return v ? [[label2, fmt ? fmt(v) : v]] : [];
     })]).filter(([, rows]) => rows.length);
   }
@@ -4529,7 +4538,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   function renderReport(row, more = null) {
     const box = el("vin-report");
     box.replaceChildren();
-    for (const [title, rows] of groups(row)) box.append(n("h3", title), table(rows));
+    for (const [title2, rows] of groups(row)) box.append(n("h3", title2), table(rows));
     box.append(...safetyNodes(more));
     if (more?.recalls?.length) buzz("recall", { after: true });
     if (!more) box.append(n("p", "Looking up recalls, complaints and crash stars…", "fine"));
@@ -4655,12 +4664,12 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   function safetyFor(car) {
     const year = car.best_year ?? car.years?.year_to;
     if (!year || !car.make || !car.model) return null;
-    const key2 = year + "|" + car.make + "|" + car.model;
-    if (!safetyCache.has(key2)) {
+    const key3 = year + "|" + car.make + "|" + car.model;
+    if (!safetyCache.has(key3)) {
       const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 15e3);
-      safetyCache.set(key2, { year, promise: extras2({ year, make: car.make, model: car.model }, ctrl.signal).catch(() => null).finally(() => clearTimeout(timer)) });
+      safetyCache.set(key3, { year, promise: extras2({ year, make: car.make, model: car.model }, ctrl.signal).catch(() => null).finally(() => clearTimeout(timer)) });
     }
-    return safetyCache.get(key2);
+    return safetyCache.get(key3);
   }
   function safetySection(page, car) {
     const found = safetyFor(car);
@@ -6388,11 +6397,11 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     const models2 = /* @__PURE__ */ new Map(), makes2 = /* @__PURE__ */ new Map();
     for (const g of gens || []) {
       makes2.set(norm2(g.make), g.make);
-      const first = String(g.model || "").trim().split(/\s+/)[0], key2 = norm2(first);
-      if (key2.length < 3 || WEAK.has(key2) || BADGES.has(key2) || /^\d+$/.test(key2)) continue;
-      const list = models2.get(key2) || [];
+      const first = String(g.model || "").trim().split(/\s+/)[0], key3 = norm2(first);
+      if (key3.length < 3 || WEAK.has(key3) || BADGES.has(key3) || /^\d+$/.test(key3)) continue;
+      const list = models2.get(key3) || [];
       if (!list.some((m) => m.make === g.make && m.model === first)) list.push({ make: g.make, model: first });
-      models2.set(key2, list);
+      models2.set(key3, list);
     }
     return { models: models2, makes: makes2 };
   }
@@ -6504,6 +6513,323 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     return pts.map(([x, y]) => `${Math.min(1, Math.max(0, x)).toFixed(4)},${Math.min(1, Math.max(0, y)).toFixed(4)}`).join(" ");
   }
 
+  // src/app/papers.mjs
+  var MAKES2 = [
+    "ACURA",
+    "ALFA ROMEO",
+    "AUDI",
+    "BMW",
+    "BUICK",
+    "CADILLAC",
+    "CHEVROLET",
+    "CHRYSLER",
+    "DODGE",
+    "FIAT",
+    "FORD",
+    "GENESIS",
+    "GMC",
+    "HONDA",
+    "HYUNDAI",
+    "INFINITI",
+    "JAGUAR",
+    "JEEP",
+    "KIA",
+    "LAND ROVER",
+    "LEXUS",
+    "LINCOLN",
+    "MAZDA",
+    "MERCEDES-BENZ",
+    "MINI",
+    "MITSUBISHI",
+    "NISSAN",
+    "POLESTAR",
+    "PORSCHE",
+    "RAM",
+    "RIVIAN",
+    "SUBARU",
+    "TESLA",
+    "TOYOTA",
+    "VOLKSWAGEN",
+    "VOLVO"
+  ];
+  var title = (s) => s.toLowerCase().replace(/(^|[\s-])([a-z])/g, (_, a, b) => a + b.toUpperCase()).replace(/\bBmw\b/, "BMW").replace(/\bGmc\b/, "GMC");
+  function paperLines(doc) {
+    const lines = String(doc?.text || "").split(/\r?\n/);
+    for (const t of doc?.tables || []) for (const row of t || []) lines.push((row || []).map((c) => String(c ?? "")).join("  "));
+    return lines.map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+  }
+  function tireDate(text2, today = /* @__PURE__ */ new Date()) {
+    const t = String(text2).toUpperCase().replace(/[O]/g, "0");
+    const m = t.match(/\bD\s?[O0]\s?T\b[\sA-Z0-9]{0,24}\b(\d{2})(\d{2})\b/);
+    if (!m) return null;
+    const week = +m[1], year = 2e3 + +m[2];
+    if (week < 1 || week > 53 || year > today.getUTCFullYear()) return null;
+    const made = new Date(Date.UTC(year, 0, 1 + (week - 1) * 7));
+    if (made > today) return null;
+    const age = (today - made) / (365.25 * 864e5);
+    return { week, year, age: Math.round(age * 10) / 10 };
+  }
+  function tireSize(text2) {
+    const m = String(text2).toUpperCase().match(/\b(P|LT)?\s?(\d{3})\s?\/\s?(\d{2})\s?Z?R\s?(\d{2})\b(?:\s*(\d{2,3})\s?([A-Z]))?/);
+    if (!m) return null;
+    return { size: `${m[1] || ""}${m[2]}/${m[3]}R${m[4]}`, load: m[5] ? +m[5] : null, speed: m[6] || null };
+  }
+  var money2 = (s) => {
+    const n2 = +String(s).replace(/[^\d]/g, "");
+    return n2 >= 3e3 && n2 <= 6e5 ? n2 : null;
+  };
+  function sticker(lines) {
+    const all = lines.join("\n").toUpperCase();
+    const price = all.match(/TOTAL\s+(?:VEHICLE\s+)?PRICE[^$\d\n]{0,20}\$?\s?([\d,]{5,8})/) || all.match(/\bM\.?S\.?R\.?P\.?[^$\d\n]{0,20}\$?\s?([\d,]{5,8})/) || all.match(/BASE\s+PRICE[^$\d\n]{0,20}\$?\s?([\d,]{5,8})/);
+    const city = all.match(/\b(\d{1,3})\s*(?:MPG\s*)?CITY\b/) || all.match(/\bCITY\s*(?:MPG\s*)?(\d{1,3})\b/);
+    const hwy = all.match(/\b(\d{1,3})\s*(?:MPG\s*)?(?:HWY|HIGHWAY)\b/) || all.match(/\b(?:HWY|HIGHWAY)\s*(?:MPG\s*)?(\d{1,3})\b/);
+    const comb = all.match(/\b(\d{1,3})\s*(?:MPG\s*)?COMBINED\b/) || all.match(/\bCOMBINED\s*(?:CITY\/HWY\s*)?(?:MPG\s*)?(\d{1,3})\b/);
+    let car = null;
+    for (const l of lines) {
+      const m = l.toUpperCase().match(new RegExp(`\\b((?:19|20)\\d{2})\\s+(${MAKES2.join("|")})\\s+([A-Z0-9][A-Z0-9 -]{1,30})`));
+      if (m) {
+        car = { year: +m[1], make: title(m[2]), model: title(m[3].trim().split(/\s{2,}/)[0]) };
+        break;
+      }
+    }
+    const mpg = (n2) => {
+      const v = n2 ? +n2[1] : null;
+      return v && v <= 150 ? v : null;
+    };
+    const out = { car, price: price ? money2(price[1]) : null, city: mpg(city), hwy: mpg(hwy), combined: mpg(comb) };
+    const facts = [out.car, out.price, out.city || out.hwy || out.combined].filter(Boolean).length;
+    return facts >= 2 ? out : null;
+  }
+  function readPapers(doc, today = /* @__PURE__ */ new Date()) {
+    const lines = paperLines(doc), all = lines.join(" ");
+    const vin2 = parseReads({ lines: lines.map((text2) => ({ text: text2 })) }, null).vin;
+    const date = tireDate(all, today), size = tireSize(all);
+    const tire = date || size ? { ...size || {}, ...date ? { week: date.week, year: date.year, age: date.age } : {} } : null;
+    return { vin: vin2, tire, sticker: sticker(lines), lines: lines.length };
+  }
+  function papersText(p) {
+    const parts = [];
+    if (p?.sticker) {
+      const s = p.sticker, c = s.car ? `${s.car.year} ${s.car.make} ${s.car.model}` : "Window sticker";
+      const mpg = [s.city && `${s.city} city`, s.hwy && `${s.hwy} hwy`, s.combined && `${s.combined} combined`].filter(Boolean).join(" / ");
+      parts.push([c, s.price && "$" + s.price.toLocaleString("en-US"), mpg && mpg + " MPG"].filter(Boolean).join(" · "));
+    }
+    if (p?.tire) {
+      const t = p.tire, made = t.year ? `made week ${t.week} of ${t.year} · ${t.age} years old` : "";
+      parts.push(["Tire", t.size && t.size + (t.load && t.speed ? ` ${t.load}${t.speed}` : ""), made].filter(Boolean).join(" · "));
+    }
+    if (p?.vin) parts.push("VIN " + p.vin);
+    return parts.join("  |  ");
+  }
+
+  // src/app/ruler.mjs
+  var HEIGHTS = {
+    // pickups
+    "ford|f-150": 1.95,
+    "ford|f-250": 2,
+    "ford|f-350": 2,
+    "ford|ranger": 1.85,
+    "ford|maverick": 1.75,
+    "chevrolet|silverado": 1.95,
+    "chevrolet|colorado": 1.8,
+    "chevrolet|s10": 1.6,
+    "chevrolet|avalanche": 1.95,
+    "gmc|sierra": 1.95,
+    "gmc|canyon": 1.8,
+    "ram|1500": 1.97,
+    "ram|2500": 2,
+    "dodge|ram": 1.95,
+    "dodge|dakota": 1.75,
+    "toyota|tundra": 1.98,
+    "toyota|tacoma": 1.8,
+    "nissan|frontier": 1.8,
+    "nissan|titan": 1.95,
+    "honda|ridgeline": 1.8,
+    "jeep|gladiator": 1.9,
+    "hyundai|santa cruz": 1.7,
+    "rivian|r1t": 1.9,
+    "tesla|cybertruck": 1.8,
+    // large SUVs
+    "chevrolet|tahoe": 1.93,
+    "chevrolet|suburban": 1.92,
+    "gmc|yukon": 1.93,
+    "cadillac|escalade": 1.94,
+    "ford|expedition": 1.94,
+    "lincoln|navigator": 1.94,
+    "ford|excursion": 2,
+    "toyota|sequoia": 1.9,
+    "toyota|land": 1.9,
+    "lexus|lx": 1.9,
+    "nissan|armada": 1.92,
+    "infiniti|qx80": 1.92,
+    "jeep|wagoneer": 1.92,
+    "jeep|grand wagoneer": 1.92,
+    "mercedes-benz|g": 1.97,
+    "land rover|defender": 1.97,
+    // mid SUVs and crossovers
+    "ford|explorer": 1.78,
+    "ford|bronco": 1.85,
+    "ford|edge": 1.73,
+    "ford|escape": 1.68,
+    "ford|flex": 1.73,
+    "mercury|mountaineer": 1.82,
+    "chevrolet|traverse": 1.78,
+    "chevrolet|blazer": 1.7,
+    "chevrolet|equinox": 1.68,
+    "chevrolet|trailblazer": 1.65,
+    "chevrolet|trax": 1.56,
+    "gmc|acadia": 1.75,
+    "gmc|terrain": 1.68,
+    "gmc|jimmy": 1.65,
+    "buick|enclave": 1.78,
+    "buick|encore": 1.62,
+    "jeep|grand cherokee": 1.8,
+    "jeep|cherokee": 1.68,
+    "jeep|wrangler": 1.85,
+    "jeep|compass": 1.64,
+    "jeep|renegade": 1.69,
+    "jeep|liberty": 1.8,
+    "dodge|durango": 1.8,
+    "dodge|journey": 1.7,
+    "toyota|4runner": 1.82,
+    "toyota|highlander": 1.73,
+    "toyota|rav4": 1.7,
+    "toyota|venza": 1.66,
+    "toyota|fj": 1.83,
+    "honda|pilot": 1.8,
+    "honda|passport": 1.84,
+    "honda|cr-v": 1.68,
+    "honda|hr-v": 1.6,
+    "nissan|pathfinder": 1.78,
+    "nissan|rogue": 1.7,
+    "nissan|murano": 1.72,
+    "nissan|xterra": 1.85,
+    "hyundai|palisade": 1.75,
+    "hyundai|santa fe": 1.7,
+    "hyundai|tucson": 1.66,
+    "kia|telluride": 1.75,
+    "kia|sorento": 1.7,
+    "kia|sportage": 1.66,
+    "kia|soul": 1.6,
+    "subaru|outback": 1.68,
+    "subaru|forester": 1.73,
+    "subaru|ascent": 1.82,
+    "mazda|cx-5": 1.68,
+    "mazda|cx-9": 1.75,
+    "mazda|cx-50": 1.62,
+    "volkswagen|atlas": 1.78,
+    "volkswagen|tiguan": 1.68,
+    "tesla|model y": 1.62,
+    "tesla|model x": 1.68,
+    "lexus|rx": 1.72,
+    "lexus|gx": 1.87,
+    "acura|mdx": 1.72,
+    "acura|rdx": 1.66,
+    "bmw|x5": 1.75,
+    "bmw|x3": 1.68,
+    "audi|q5": 1.66,
+    "audi|q7": 1.74,
+    "mercedes-benz|gle": 1.77,
+    "volvo|xc90": 1.78,
+    "volvo|xc60": 1.66,
+    "isuzu|rodeo": 1.7,
+    "isuzu|trooper": 1.85,
+    "mini|countryman": 1.56,
+    "chevrolet|hhr": 1.6,
+    // vans
+    "chrysler|pacifica": 1.78,
+    "chrysler|town": 1.75,
+    "dodge|grand caravan": 1.75,
+    "dodge|caravan": 1.7,
+    "honda|odyssey": 1.78,
+    "toyota|sienna": 1.77,
+    "kia|carnival": 1.78,
+    "kia|sedona": 1.75,
+    "plymouth|voyager": 1.7,
+    "ford|transit": 2.5,
+    "ford|e-series": 2.1,
+    "chevrolet|express": 2.05,
+    "gmc|savana": 2.05,
+    "ram|promaster": 2.5,
+    "mercedes-benz|sprinter": 2.7,
+    // sedans and hatchbacks
+    "toyota|camry": 1.45,
+    "toyota|corolla": 1.45,
+    "toyota|avalon": 1.44,
+    "toyota|prius": 1.47,
+    "honda|accord": 1.45,
+    "honda|civic": 1.42,
+    "nissan|altima": 1.45,
+    "nissan|sentra": 1.45,
+    "nissan|maxima": 1.44,
+    "hyundai|elantra": 1.42,
+    "hyundai|sonata": 1.45,
+    "kia|optima": 1.46,
+    "kia|k5": 1.45,
+    "kia|forte": 1.44,
+    "chevrolet|malibu": 1.46,
+    "chevrolet|impala": 1.5,
+    "chevrolet|cruze": 1.47,
+    "ford|fusion": 1.47,
+    "ford|taurus": 1.54,
+    "ford|focus": 1.47,
+    "dodge|charger": 1.48,
+    "chrysler|300": 1.49,
+    "buick|lacrosse": 1.46,
+    "volkswagen|jetta": 1.46,
+    "volkswagen|passat": 1.47,
+    "volkswagen|golf": 1.45,
+    "volkswagen|beetle": 1.49,
+    "subaru|impreza": 1.48,
+    "subaru|legacy": 1.5,
+    "mazda|3": 1.44,
+    "mazda|6": 1.45,
+    "mazda|mazda3": 1.44,
+    "mazda|mazda6": 1.45,
+    "tesla|model 3": 1.44,
+    "tesla|model s": 1.44,
+    "bmw|3": 1.43,
+    "bmw|5": 1.47,
+    "mercedes-benz|c": 1.44,
+    "mercedes-benz|e": 1.46,
+    "audi|a4": 1.43,
+    "lexus|es": 1.45,
+    "acura|tlx": 1.44,
+    "cadillac|cts": 1.45,
+    "kia|spectra": 1.47,
+    "saturn|s": 1.4,
+    "oldsmobile|alero": 1.39,
+    "mercury|grand": 1.47,
+    "ford|crown": 1.47,
+    // sports cars
+    "chevrolet|corvette": 1.23,
+    "chevrolet|camaro": 1.35,
+    "ford|mustang": 1.38,
+    "dodge|challenger": 1.45,
+    "nissan|370z": 1.32,
+    "mazda|mx-5": 1.23,
+    "toyota|86": 1.3,
+    "subaru|brz": 1.3,
+    "subaru|wrx": 1.47,
+    "toyota|supra": 1.29,
+    "porsche|911": 1.3
+  };
+  var key2 = (make, model) => String(make || "").toLowerCase() + "|" + String(model || "").toLowerCase().replace(/\s+/g, " ").trim();
+  function heightOf(make, model) {
+    const k = key2(make, model);
+    let best = null, len = 0;
+    for (const [name, h] of Object.entries(HEIGHTS)) {
+      const [mk, md] = name.split("|");
+      if (!k.startsWith(mk + "|")) continue;
+      const rest = k.slice(mk.length + 1);
+      if ((rest === md || rest.startsWith(md + " ") || rest.startsWith(md + "-") || md.length >= 3 && rest.replace(/[\s-]/g, "").startsWith(md.replace(/[\s-]/g, ""))) && md.length > len) {
+        best = h;
+        len = md.length;
+      }
+    }
+    return best;
+  }
+
   // src/app/scanner.mjs
   var noUpload = {
     miss: "Car detected outside your tap. Tap the middle of the body.",
@@ -6583,12 +6909,18 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       }
     });
     let vinReader = null, vinOff = false, vinBusy = false;
+    function rulerHeight(s) {
+      if (!s) return null;
+      const wv = s.world?.verdict?.(), c = s.car;
+      const named = c && (c.source === "vin" || c.fixed) ? c : wv?.level === "sure" || wv?.level === "guess" ? wv.gen : c;
+      return named ? heightOf(named.make, named.model) : null;
+    }
     function redraw(force = true) {
       if (!active || active.searching) return;
       const box = active.lock.overlay;
       if (!force && active.painted === box) return;
       if (active.lock.paused) showGuide(box);
-      else active.slot = draw(box, active.slot, active.car?.details?.body || "");
+      else active.slot = draw(box, active.slot, active.car?.details?.body || "", rulerHeight(active));
       active.painted = box;
     }
     const card = createVehicleCard({
@@ -7294,7 +7626,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     let vinDone = null;
     const MID = { x: W * 0.08, y: H * 0.3, w: W * 0.84, h: H * 0.4 };
     function vinCheck(frame, boxes) {
-      if (!vinReader || vinOff || vinBusy || !mode?.origin || selected || active || pendingVin || picker.touching) {
+      const paperOK = nativeVision().has("document");
+      if (!paperOK && (!vinReader || vinOff || !mode?.origin) || vinBusy || selected || active || pendingVin || picker.touching) {
         if (!vinBusy) vinHud(null);
         return;
       }
@@ -7304,7 +7637,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       }
       const t = textInView(video);
       if (!(t && t.score >= 0.8 && t.spill < 0.1 && t.bandRows <= 18)) {
-        vinHud(null);
+        vinHud(paperOK && t && t.score >= 0.8 ? "paper" : null);
         return;
       }
       if (vinDone && residual(vinDone, scene(frame)) < 25) {
@@ -7312,13 +7645,16 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         return;
       }
       vinDone = null;
-      vinHud(budget.available ? "tap" : null);
+      vinHud(paperOK || budget.available ? "tap" : null);
     }
     const vinWords = {
       tap: "VIN IN VIEW · TAP TO READ IT",
       read: "READING VIN…",
       wait: "VIN NOT READ · MOVE CLOSER, TAP AGAIN",
-      found: "VIN READ ✓"
+      found: "VIN READ ✓",
+      paper: "PRINT IN VIEW · TAP TO READ IT",
+      reading: "READING…",
+      papers: "READ ✓"
     };
     function vinHud(state) {
       const box = el("vin-hud");
@@ -7329,6 +7665,37 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       box.hidden = false;
       box.dataset.state = state;
       text("vin-hud-label", vinWords[state]);
+    }
+    async function sendPapers() {
+      const full = freeze(video);
+      if (!full) return;
+      vinBusy = true;
+      const serial = sequence;
+      status("Reading the print in view on the phone…");
+      vinHud("reading");
+      try {
+        const image = encodeCrop(full, { x: W * 0.04, y: H * 0.12, w: W * 0.92, h: H * 0.76 });
+        full.width = 0;
+        const reply = await lookAt(image, ["document"], void 0, 8e3);
+        if (serial !== sequence || active) {
+          vinHud(null);
+          return;
+        }
+        const papers = reply?.document ? readPapers(reply.document) : null, line = papersText(papers);
+        if (!line) {
+          vinHud("wait");
+          status("Nothing readable yet. Move closer, square up to it, cut the glare, and tap again.");
+          return;
+        }
+        vinHud("papers");
+        buzz(papers.vin ? "vin" : "fact");
+        vinDone = scene(sample(video));
+        status(line);
+        if (papers.vin && vinReader) vinReader(papers.vin);
+        setTimeout(() => vinHud(null), 4e3);
+      } finally {
+        vinBusy = false;
+      }
     }
     async function sendVin() {
       const full = freeze(video);
@@ -7512,9 +7879,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           if (!valid()) return;
         }
         if (chosen.reason === "empty" && boxes.some((b) => b.kind === "vehicle")) return reject("miss");
-        if (chosen.reason === "empty" && !boxes.some((b) => b.kind === "vehicle") && vinReader && !vinOff && !vinBusy && current?.origin && budget.available && (textInView(video)?.score ?? 0) >= 0.55) {
+        if (chosen.reason === "empty" && !boxes.some((b) => b.kind === "vehicle") && !vinBusy && (textInView(video)?.score ?? 0) >= 0.55 && (nativeVision().has("document") || vinReader && !vinOff && current?.origin && budget.available)) {
           invalidate();
-          void sendVin();
+          void (nativeVision().has("document") ? sendPapers() : sendVin());
           return;
         }
         if (chosen.reason === "ambiguous") return reject("ambiguous", chosen.choices);
