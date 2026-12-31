@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-wRAZjNJ6yb+Sr7WWJSnOPV+YkHkFaKtP8Cq7Ym8q6NI=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.75.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UqgXhFzhp23wvRxGt4ZyZOQdpbHcc3jXhzfSNc8TtFI=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.76.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -496,7 +496,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.75.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.76.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -639,7 +639,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.75.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.76.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -1231,7 +1231,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title2 = false ? "Car HUD" : "Car HUD 0.75.0-lab.1";
+      const title2 = false ? "Car HUD" : "Car HUD 0.76.0-lab.1";
       return [
         title2 + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -1371,7 +1371,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         recordStop();
         return;
       }
-      if (!recordStart({ app: document.documentElement.dataset.detector || "", page: false ? "" : "0.75.0-lab.1", apple: appleExtrasOn(), appleTrack: appleTrackOn() }, recordDone)) return;
+      if (!recordStart({ app: document.documentElement.dataset.detector || "", page: false ? "" : "0.76.0-lab.1", apple: appleExtrasOn(), appleTrack: appleTrackOn() }, recordDone)) return;
       recordFrom = performance.now();
       element("record-note").textContent = "";
       recordTick();
@@ -6749,6 +6749,174 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     return parts.join("  |  ");
   }
 
+  // src/app/reading.mjs
+  function createReading({ video, sample, budget, picker, mode, sequence, busyElsewhere, activeNow, pendingVin }) {
+    let vinReader = null, vinOff = false, vinBusy = false;
+    const vinWanted = () => !!vinReader && !vinOff && !vinBusy && !!mode()?.origin && budget.available && !pendingVin();
+    let vinDone = null;
+    const MID = { x: W * 0.08, y: H * 0.3, w: W * 0.84, h: H * 0.4 };
+    function vinCheck(frame, boxes) {
+      const paperOK = nativeVision().has("document");
+      if (!paperOK && (!vinReader || vinOff || !mode()?.origin) || vinBusy || busyElsewhere() || picker.touching) {
+        if (!vinBusy) vinHud(null);
+        return;
+      }
+      if (boxes.length >= 2 || boxes.some((b) => intersection(b, MID) > 0.1 * area(MID))) {
+        vinHud(null);
+        return;
+      }
+      const t = textInView(video);
+      if (!(t && t.score >= 0.8 && t.spill < 0.1 && t.bandRows <= 18)) {
+        vinHud(paperOK && t && t.score >= 0.8 ? "paper" : null);
+        return;
+      }
+      if (vinDone && residual(vinDone, scene(frame)) < 25) {
+        vinHud("found");
+        return;
+      }
+      vinDone = null;
+      vinHud(paperOK || budget.available ? "tap" : null);
+    }
+    const vinWords = {
+      tap: "VIN IN VIEW · TAP TO READ IT",
+      read: "READING VIN…",
+      wait: "VIN NOT READ · MOVE CLOSER, TAP AGAIN",
+      found: "VIN READ ✓",
+      paper: "PRINT IN VIEW · TAP TO READ IT",
+      reading: "READING…",
+      papers: "READ ✓"
+    };
+    function vinHud(state) {
+      const box = el("vin-hud");
+      if (!state) {
+        box.hidden = true;
+        return;
+      }
+      box.hidden = false;
+      box.dataset.state = state;
+      text("vin-hud-label", vinWords[state]);
+    }
+    async function sendPapers() {
+      const full = freeze(video);
+      if (!full) return;
+      vinBusy = true;
+      const serial = sequence();
+      status("Reading the print in view on the phone…");
+      vinHud("reading");
+      try {
+        const image = encodeCrop(full, { x: W * 0.04, y: H * 0.12, w: W * 0.92, h: H * 0.76 });
+        full.width = 0;
+        const reply = await lookAt(image, ["document"], void 0, 8e3);
+        if (serial !== sequence() || activeNow()) {
+          vinHud(null);
+          return;
+        }
+        const papers = reply?.document ? readPapers(reply.document) : null, line = papersText(papers);
+        if (!line) {
+          vinHud("wait");
+          status("Nothing readable yet. Move closer, square up to it, cut the glare, and tap again.");
+          return;
+        }
+        vinHud("papers");
+        buzz(papers.vin ? "vin" : "fact");
+        vinDone = scene(sample(video));
+        status(line);
+        if (papers.vin && vinReader) vinReader(papers.vin);
+        setTimeout(() => vinHud(null), 4e3);
+      } finally {
+        vinBusy = false;
+      }
+    }
+    async function sendVin() {
+      const full = freeze(video);
+      if (!full || !budget.reserve()) return;
+      showBudget(budget);
+      vinBusy = true;
+      const controller = new AbortController(), serial = sequence();
+      status("VIN in view. Reading it…");
+      vinHud("read");
+      try {
+        const image = encodeCrop(full, { x: 8, y: 55, w: 144, h: 90 });
+        full.width = 0;
+        const native = image && readBridge() ? parseReads(await readPicture(image), null).vin : null;
+        const vin2 = native || image && await readVin(mode(), image, controller);
+        if (serial !== sequence() || activeNow()) {
+          vinHud(null);
+          return;
+        }
+        if (vin2) {
+          vinHud("found");
+          buzz("vin");
+          vinDone = scene(sample(video));
+          status("VIN " + vin2 + " read. Looking it up on NHTSA…");
+          vinReader(vin2);
+          setTimeout(() => vinHud(null), 2500);
+        } else {
+          vinHud("wait");
+          status("Couldn't read every character. Move closer, cut the glare, and tap again.");
+        }
+      } catch (err) {
+        if (err?.status === 404) {
+          vinOff = true;
+          status("Automatic VIN reading needs the updated Worker. You can still type a VIN.");
+        } else if (err?.status === 429) {
+          budget.paused = true;
+          vinHud(null);
+          status("Scan limit reached. Local tracking still works.");
+        } else {
+          vinHud("wait");
+          status("The VIN read didn't come back in time. Tap to try again.");
+        }
+      } finally {
+        vinBusy = false;
+      }
+    }
+    return {
+      vinWanted,
+      vinCheck,
+      vinHud,
+      sendPapers,
+      sendVin,
+      busy: () => vinBusy,
+      canVin: () => !!vinReader && !vinOff,
+      setVinReader(fn) {
+        vinReader = fn;
+      },
+      forget() {
+        vinDone = null;
+      }
+    };
+  }
+
+  // src/app/name-line.mjs
+  function nameLine(subject, world) {
+    let lv = subject.lot?.verdict();
+    if (lv?.level === "car" && !colorFits(lv.car, subject.colors, colorClash)) lv = null;
+    const car = lv?.level === "car" ? lv.car : null;
+    const doubt = !!(car && subject.world?.disagrees(car.make, car.model));
+    const read2 = readText(subject.reads, world, subject.world), wv = subject.world?.verdict(), makes2 = subject.reads?.makes || [];
+    const check = subject.world ? brainCheck(subject.car, wv) : null;
+    let worldLine = subject.world ? worldText(wv, makes2) : "";
+    if (worldLine && check?.agree) worldLine = worldLine.replace(/ \?$/, "") + ` · ✓ ${subject.car.ai || "AI"} agrees`;
+    const narrow = !worldLine && subject.world ? narrowText(subject.world.ranking(), subject.world.votes) : "";
+    const line = read2 || lv && lotText(lv, doubt) || worldLine || narrow || "";
+    const narrowSize = narrow ? narrow.split(" · ").length : 0;
+    const kind = read2 ? "fact" : narrow && line === narrow ? "narrow" : check?.agree && line === worldLine ? "agree" : "";
+    const agreedNow = !!check?.agree && !subject.car?.brain?.agree;
+    const brainChanged = !!subject.car && JSON.stringify(check) !== JSON.stringify(subject.car.brain ?? null);
+    const fact = !!read2 || !!(wv?.twin && (makes2.includes(wv.twin.make) || makes2.includes(wv.gen.make))) || agreedNow && line === worldLine;
+    return {
+      line,
+      kind,
+      check,
+      agreedNow,
+      brainChanged,
+      fact,
+      narrowSize,
+      narrowed: !!narrow && !!subject.narrowSize && narrowSize < subject.narrowSize
+    };
+  }
+
   // src/app/ruler.mjs
   var HEIGHTS = {
     // pickups
@@ -7036,7 +7204,6 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         status(message);
       }
     });
-    let vinReader = null, vinOff = false, vinBusy = false;
     const camSum = { x: 0, y: 0 };
     function rulerHeight(s) {
       if (!s) return null;
@@ -7089,7 +7256,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     });
     const PRINTS_AFTER_MS = 3e3;
     let modelAt = Infinity;
-    const printWords = { idle: "", loading: "Downloading (about 51 MB, once)…", ready: "On.", off: "Off" };
+    const printWords = { idle: "", loading: "Downloading (about 46 MB, once)…", ready: "On.", off: "Off" };
     const prints = createFingerprints({
       enabled: () => el("prints")?.checked === true,
       onState: (s, why) => {
@@ -7107,30 +7274,18 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     function showLot(subject) {
       let line = "";
       if (subject === active) {
-        let lv = subject.lot?.verdict();
-        if (lv?.level === "car" && !colorFits(lv.car, subject.colors, colorClash)) lv = null;
-        const car = lv?.level === "car" ? lv.car : null;
-        const doubt = !!(car && subject.world?.disagrees(car.make, car.model));
-        const read2 = readText(subject.reads, world, subject.world), wv = subject.world?.verdict(), makes2 = subject.reads?.makes || [];
-        const check = subject.world ? brainCheck(subject.car, wv) : null;
-        let worldLine = subject.world ? worldText(wv, makes2) : "";
-        if (worldLine && check?.agree) worldLine = worldLine.replace(/ \?$/, "") + ` · ✓ ${subject.car.ai || "AI"} agrees`;
-        const narrow = !worldLine && subject.world ? narrowText(subject.world.ranking(), subject.world.votes) : "";
-        line = read2 || // v0.62: what the car spells out beats looks
-        lv && lotText(lv, doubt) || worldLine || narrow || "";
-        const size = narrow ? narrow.split(" · ").length : 0;
-        if (narrow && subject.narrowSize && size < subject.narrowSize) buzz("narrow");
-        subject.narrowSize = narrow ? size : 0;
-        el("tag-lot").dataset.kind = read2 ? "fact" : narrow && line === narrow ? "narrow" : check?.agree && line === worldLine ? "agree" : "";
-        const agreedNow = !!check?.agree && !subject.car?.brain?.agree;
-        if (subject.car && JSON.stringify(check) !== JSON.stringify(subject.car.brain ?? null)) {
-          if (check) subject.car.brain = check;
+        const r = nameLine(subject, world);
+        line = r.line;
+        if (r.narrowed) buzz("narrow");
+        subject.narrowSize = r.narrowSize;
+        el("tag-lot").dataset.kind = r.kind;
+        if (r.brainChanged) {
+          if (r.check) subject.car.brain = r.check;
           else delete subject.car.brain;
           displayIdentity(subject.car);
-          if (agreedNow) buzz("agree");
+          if (r.agreedNow) buzz("agree");
         }
-        const fact = !!read2 || !!(wv?.twin && (makes2.includes(wv.twin.make) || makes2.includes(wv.gen.make))) || agreedNow && line === worldLine;
-        if (fact && line && line !== subject.shownLine) {
+        if (r.fact && line && line !== subject.shownLine) {
           subject.shownLine = line;
           el("tag-lot").hidden = false;
           decodeText(el("tag-lot"), line);
@@ -7725,7 +7880,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
             aimSample = aim(aimSample, frame, boxes, at2, now2());
             if (aimSample?.ready) void select(RETICLE, { automatic: aimSample });
             else if (liveMode && !aimSample) vinCheck(frame, boxes);
-            else if (!vinBusy) vinHud(null);
+            else if (!reading.busy()) vinHud(null);
           } else vinCheck(frame, boxes);
         }
       } catch {
@@ -7767,125 +7922,18 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         return best >= 0 ? tags.names[best] : null;
       });
     }
-    const vinWanted = () => !!vinReader && !vinOff && !vinBusy && !!mode?.origin && budget.available && !pendingVin;
-    let vinDone = null;
-    const MID = { x: W * 0.08, y: H * 0.3, w: W * 0.84, h: H * 0.4 };
-    function vinCheck(frame, boxes) {
-      const paperOK = nativeVision().has("document");
-      if (!paperOK && (!vinReader || vinOff || !mode?.origin) || vinBusy || selected || active || pendingVin || picker.touching) {
-        if (!vinBusy) vinHud(null);
-        return;
-      }
-      if (boxes.length >= 2 || boxes.some((b) => intersection(b, MID) > 0.1 * area(MID))) {
-        vinHud(null);
-        return;
-      }
-      const t = textInView(video);
-      if (!(t && t.score >= 0.8 && t.spill < 0.1 && t.bandRows <= 18)) {
-        vinHud(paperOK && t && t.score >= 0.8 ? "paper" : null);
-        return;
-      }
-      if (vinDone && residual(vinDone, scene(frame)) < 25) {
-        vinHud("found");
-        return;
-      }
-      vinDone = null;
-      vinHud(paperOK || budget.available ? "tap" : null);
-    }
-    const vinWords = {
-      tap: "VIN IN VIEW · TAP TO READ IT",
-      read: "READING VIN…",
-      wait: "VIN NOT READ · MOVE CLOSER, TAP AGAIN",
-      found: "VIN READ ✓",
-      paper: "PRINT IN VIEW · TAP TO READ IT",
-      reading: "READING…",
-      papers: "READ ✓"
-    };
-    function vinHud(state) {
-      const box = el("vin-hud");
-      if (!state) {
-        box.hidden = true;
-        return;
-      }
-      box.hidden = false;
-      box.dataset.state = state;
-      text("vin-hud-label", vinWords[state]);
-    }
-    async function sendPapers() {
-      const full = freeze(video);
-      if (!full) return;
-      vinBusy = true;
-      const serial = sequence;
-      status("Reading the print in view on the phone…");
-      vinHud("reading");
-      try {
-        const image = encodeCrop(full, { x: W * 0.04, y: H * 0.12, w: W * 0.92, h: H * 0.76 });
-        full.width = 0;
-        const reply = await lookAt(image, ["document"], void 0, 8e3);
-        if (serial !== sequence || active) {
-          vinHud(null);
-          return;
-        }
-        const papers = reply?.document ? readPapers(reply.document) : null, line = papersText(papers);
-        if (!line) {
-          vinHud("wait");
-          status("Nothing readable yet. Move closer, square up to it, cut the glare, and tap again.");
-          return;
-        }
-        vinHud("papers");
-        buzz(papers.vin ? "vin" : "fact");
-        vinDone = scene(sample(video));
-        status(line);
-        if (papers.vin && vinReader) vinReader(papers.vin);
-        setTimeout(() => vinHud(null), 4e3);
-      } finally {
-        vinBusy = false;
-      }
-    }
-    async function sendVin() {
-      const full = freeze(video);
-      if (!full || !budget.reserve()) return;
-      showBudget(budget);
-      vinBusy = true;
-      const controller = new AbortController(), serial = sequence;
-      status("VIN in view. Reading it…");
-      vinHud("read");
-      try {
-        const image = encodeCrop(full, { x: 8, y: 55, w: 144, h: 90 });
-        full.width = 0;
-        const native = image && readBridge() ? parseReads(await readPicture(image), null).vin : null;
-        const vin2 = native || image && await readVin(mode, image, controller);
-        if (serial !== sequence || active) {
-          vinHud(null);
-          return;
-        }
-        if (vin2) {
-          vinHud("found");
-          buzz("vin");
-          vinDone = scene(sample(video));
-          status("VIN " + vin2 + " read. Looking it up on NHTSA…");
-          vinReader(vin2);
-          setTimeout(() => vinHud(null), 2500);
-        } else {
-          vinHud("wait");
-          status("Couldn't read every character. Move closer, cut the glare, and tap again.");
-        }
-      } catch (err) {
-        if (err?.status === 404) {
-          vinOff = true;
-          status("Automatic VIN reading needs the updated Worker. You can still type a VIN.");
-        } else if (err?.status === 429) {
-          budget.paused = true;
-          vinHud(null);
-          status("Scan limit reached. Local tracking still works.");
-        } else {
-          vinHud("wait");
-          status("The VIN read didn't come back in time. Tap to try again.");
-        }
-      } finally {
-        vinBusy = false;
-      }
-    }
+    const reading = createReading({
+      video,
+      sample,
+      budget,
+      picker,
+      mode: () => mode,
+      sequence: () => sequence,
+      busyElsewhere: () => !!(selected || active || pendingVin),
+      activeNow: () => !!active,
+      pendingVin: () => !!pendingVin
+    });
+    const { vinWanted, vinCheck, vinHud, sendPapers, sendVin } = reading;
     const AUTO_SECOND_SHIFT = 5, AUTO_SECOND_RESERVE = 4;
     const autoTried = /* @__PURE__ */ new WeakSet();
     function autoSecond(subject) {
@@ -8024,7 +8072,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
           if (!valid()) return;
         }
         if (chosen.reason === "empty" && boxes.some((b) => b.kind === "vehicle")) return reject("miss");
-        if (chosen.reason === "empty" && !boxes.some((b) => b.kind === "vehicle") && !vinBusy && (textInView(video)?.score ?? 0) >= 0.55 && (nativeVision().has("document") || vinReader && !vinOff && current?.origin && budget.available)) {
+        if (chosen.reason === "empty" && !boxes.some((b) => b.kind === "vehicle") && !reading.busy() && (textInView(video)?.score ?? 0) >= 0.55 && (nativeVision().has("document") || reading.canVin() && current?.origin && budget.available)) {
           invalidate();
           void (nativeVision().has("document") ? sendPapers() : sendVin());
           return;
@@ -8069,7 +8117,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         ticket.subject = active;
         showOutline("");
         buzz("lock");
-        if (!vinBusy) vinHud(null);
+        if (!reading.busy()) vinHud(null);
         stage("stable");
         if (duplicate) {
           stage("duplicate");
@@ -8291,7 +8339,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         release(`${wide2 ? "Wide" : "Tall"} view. Tap one car to lock it.`, true);
       },
       setVinReader(fn) {
-        vinReader = fn;
+        reading.setVinReader(fn);
       },
       recentCar: (decoded) => garage.recent(decoded),
       attachVin(decoded, vin2, entry) {
@@ -8307,7 +8355,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
         return true;
       },
       cancelVin() {
-        vinDone = null;
+        reading.forget();
         if (pendingVin || selected?.usingVin || active?.car?.source === "vin") release("VIN binding cleared.");
       },
       // Leaving the page: end the session. v0.31: the saved car log stays (Clear history wipes it).
