@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-SPhmFC8lU/qZywwDX4QImA7l8E+Gw2WEFPnIC2/5jqc=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Car HUD detector check · 0.71.2-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-b/EV4yMS11Tid9uSy8PsGvOuktfntUTTgmVeq8Cjw3E=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Car HUD detector check · 0.72.0-lab.1</title>
 <style>body{font:16px -apple-system,system-ui,sans-serif;background:#0c1014;color:#e9fbff;padding:20px}button{font-size:18px;padding:12px 18px;border-radius:10px}pre{white-space:pre-wrap;font-size:15px}</style>
 </head><body><h1>Detector check</h1><p>Runs the real car detector once under the app's security policy. No camera.</p>
 <button id="go" type="button">Run check</button><pre id="out"></pre><script>
@@ -589,6 +589,14 @@
   var trackWant = void 0;
   var extras = null;
   var APPLE_KEY = "car-hud-apple";
+  var APPLE_TRACK_KEY = "car-hud-apple-track";
+  function appleTrackOn() {
+    try {
+      return localStorage.getItem(APPLE_TRACK_KEY) === "on";
+    } catch {
+      return false;
+    }
+  }
   function appleExtrasOn() {
     try {
       return localStorage.getItem(APPLE_KEY) !== "off";
@@ -618,6 +626,7 @@
     const tiles = info.tiles === true;
     abilities = new Set(Array.isArray(info.vision) ? info.vision.map(String) : []);
     if (!appleExtrasOn()) abilities = new Set([...abilities].filter((a) => a === "document"));
+    if (!appleTrackOn()) abilities.delete("track");
     const box = document.createElement("canvas");
     box.width = box.height = size;
     const ctx = box.getContext("2d");

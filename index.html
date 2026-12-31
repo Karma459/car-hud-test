@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Y3DExclO70fscoaId+DQV/qisphrJUm3hF4DviLqRQs=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.71.2-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-VXo73yyZXG82i0IaiBP2HSjPhQPwrClpwGRacOMo94E=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.72.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -476,7 +476,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.71.2-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.72.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -619,7 +619,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.71.2-lab.1 · Private lab</footer>
+  <footer>HUD v0.72.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -640,6 +640,14 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   var extras = null;
   var nativeVision = () => abilities;
   var APPLE_KEY = "car-hud-apple";
+  var APPLE_TRACK_KEY = "car-hud-apple-track";
+  function appleTrackOn() {
+    try {
+      return localStorage.getItem(APPLE_TRACK_KEY) === "on";
+    } catch {
+      return false;
+    }
+  }
   function appleExtrasOn() {
     try {
       return localStorage.getItem(APPLE_KEY) !== "off";
@@ -676,6 +684,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     const tiles = info.tiles === true;
     abilities = new Set(Array.isArray(info.vision) ? info.vision.map(String) : []);
     if (!appleExtrasOn()) abilities = new Set([...abilities].filter((a) => a === "document"));
+    if (!appleTrackOn()) abilities.delete("track");
     const box = document.createElement("canvas");
     box.width = box.height = size;
     const ctx2 = box.getContext("2d");
@@ -1202,7 +1211,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title2 = false ? "Car HUD" : "Car HUD 0.71.2-lab.1";
+      const title2 = false ? "Car HUD" : "Car HUD 0.72.0-lab.1";
       return [
         title2 + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -6512,7 +6521,8 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   }
 
   // src/app/sight.mjs
-  var LOOK_EVERY_MS = 2500;
+  var LOOK_FIRST_MS = 1200;
+  var LOOK_EVERY_MS = 8e3;
   var LOOK_MIN_W = 0.12;
   var sightBridge = () => globalThis.webkit?.messageHandlers?.carhudSight || null;
   async function lookAt(jpegDataUrl, want, bridge2 = sightBridge(), ms = 4e3) {
@@ -6881,10 +6891,11 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   var BLIP_MS = 250;
   var MISS_PASSES = 8;
   var recoverable = /* @__PURE__ */ new Set(["geometry", "unmatched", "ambiguous", "changed", "empty", "weak", "small", "edge", "flat", "stale", "pan"]);
-  function swungAway(box, drift, W2, H2) {
+  var SWING_MARGIN = 0.06;
+  function swungAway(box, drift, W2, H2, margin = SWING_MARGIN) {
     if (!box || !drift) return false;
-    const x = box.x + drift.dx, y = box.y + drift.dy;
-    return x + box.w < 0 || x > W2 || y + box.h < 0 || y > H2;
+    const x = box.x + drift.dx, y = box.y + drift.dy, mx = W2 * margin, my = H2 * margin;
+    return x + box.w < -mx || x > W2 + mx || y + box.h < -my || y > H2 + my;
   }
   function createScanner() {
     const video = el("preview"), sample = makeSampler();
@@ -7435,7 +7446,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
             subject.drift.dx += motion.dx;
             subject.drift.dy += motion.dy;
           }
-          const away = () => swungAway(subject.lock.latest.box, subject.drift, W, H);
+          const away = () => (subject.missed || 0) >= 1 && swungAway(subject.lock.latest.box, subject.drift, W, H);
           const tk = MOT_LOCK ? motTrackOf(subject, boxes, at2) : void 0;
           let next = updateTrack(subject.lock, frame, boxes, at2, finished, capture, subject.lastMediaTime);
           if (tk && tk.seen !== at2 && !next.ignored && (!next.lock || next.lock.paused) && !(liveMode && (subject.car || subject.remembered)) && ["empty", "weak", "small", "geometry", "unmatched"].includes(trackLoss(next.reason || "empty", boxes)) && subject.badSince == null && at2 - subject.lock.latest.at < LOCK_TTL_MS) {
@@ -7559,8 +7570,9 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
               showLot(subject);
             });
           }
-          if (nativeVision().has("lift") && !subject.lookAsking && now2() - (subject.lookAt ?? -Infinity) >= LOOK_EVERY_MS && next.lock.latest.box.w >= W * LOOK_MIN_W) {
-            subject.lookAt = now2();
+          if (nativeVision().has("lift") && subject.lookDue == null) subject.lookDue = now2() + LOOK_FIRST_MS;
+          if (nativeVision().has("lift") && !subject.lookAsking && !subject.missed && now2() >= subject.lookDue && next.lock.latest.box.w >= W * LOOK_MIN_W) {
+            subject.lookDue = now2() + LOOK_EVERY_MS;
             subject.lookAsking = true;
             const full = freeze(video), image = full && encodeCrop(full, next.lock.latest.box);
             if (full) full.width = 0;
