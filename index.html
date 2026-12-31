@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hvgdfvxPAydOg32r7ejFigkR6j/S6UFL29Si0wl5YvA=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Car HUD · 0.66.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-C6EIlmmsgtXBu3oR39rOqeDhpH6JGm9BqB8E5rHOCug=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Car HUD · 0.67.0-lab.1</title>
 <style>
 /* Car HUD v0.22 look: an iPhone camera app with a car's head-up display on top.
    Black like the Camera app, graphite grouped panels like Settings, and one HUD
@@ -453,7 +453,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 <body>
 <main>
   <header>
-    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.66.0-lab.1</small></h1>
+    <h1><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8V3h5M17 3h5v5M2 16v5h5M17 21h5v-5M5 15h14l-2-5H7zM7 15v2m10-2v2"/></svg>Car HUD <small id="build-tag">v0.67.0-lab.1</small></h1>
     <span id="mode">Local only</span>
     <button id="setup" type="button">ID setup</button>
   </header>
@@ -594,7 +594,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
       <button id="car-next" type="button" class="primary">Second view</button>
     </div>
   </dialog>
-  <footer>HUD v0.66.0-lab.1 · Private lab</footer>
+  <footer>HUD v0.67.0-lab.1 · Private lab</footer>
 </main>
 <script>
 (() => {
@@ -1136,7 +1136,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
     lines() {
       const a = this.last;
       if (!a) return [this.boot, keyIn(labels, this.startup, "")].filter(Boolean);
-      const title = false ? "Car HUD" : "Car HUD 0.66.0-lab.1";
+      const title = false ? "Car HUD" : "Car HUD 0.67.0-lab.1";
       return [
         title + " · " + a.action + " · " + a.mode,
         "Result · " + this.verdict(),
@@ -1799,11 +1799,11 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
   var ort = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
   var PRINT_BUNDLE = ort + "ort.wasm.bundle.min.mjs";
   var PRINT_WASM = ort + "ort-wasm-simd-threaded.wasm";
-  var PRINT_MODEL = new URL("models/dual_v3_w16.onnx", globalThis.location?.href ?? "https://localhost/").href;
+  var PRINT_MODEL = new URL("models/dual_v7_w16.onnx", globalThis.location?.href ?? "https://localhost/").href;
   var PRINT_FILES = /* @__PURE__ */ new Map([
     [PRINT_BUNDLE, "51bd7168175767324ab0acfcfc4ca94a096a3826e3ebac9ccc4f195eb865f8dd"],
     [PRINT_WASM, "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d"],
-    [PRINT_MODEL, "2213b1d1579729a4ef1c2ecc102173d4ebb19313892f2d1d9b590bc320a7f4ab"]
+    [PRINT_MODEL, "e565dddd6615be27f05c88e5a1fc80e55283e7cf45608d41dcf6baad87eff512"]
   ]);
 
   // src/app/fingerprint.mjs
@@ -3701,7 +3701,7 @@ button:disabled > .hx, [data-haptics="off"] .hx {display:none}
 
   // src/app/lot.mjs
   var LOT_EVERY_MS = 600;
-  var LOT_EMBED = "lot_embeds:dual_v3";
+  var LOT_EMBED = "lot_embeds:dual_v7";
   var CAR_MIN = 0.4;
   var CAR_LEAD = 0.08;
   var CAR_VOTES = 5;
