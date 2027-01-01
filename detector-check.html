@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fxUJsxYKWTTvMoxewZfOs+BV9cmdVxp6HE+rvt/SDgU=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Car HUD detector check · 0.78.0-lab.1</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-n06WgcjY0pQwbiRHcd1lbH5twODOda/+na091t1uRWo=' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval'; worker-src blob:; connect-src 'self' https://*.workers.dev https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.hf.co data: blob:; img-src 'self' blob: data:; manifest-src 'self'; media-src blob: mediastream:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Car HUD detector check · 0.79.0-lab.1</title>
 <style>body{font:16px -apple-system,system-ui,sans-serif;background:#0c1014;color:#e9fbff;padding:20px}button{font-size:18px;padding:12px 18px;border-radius:10px}pre{white-space:pre-wrap;font-size:15px}</style>
 </head><body><h1>Detector check</h1><p>Runs the real car detector once under the app's security policy. No camera.</p>
 <button id="go" type="button">Run check</button><pre id="out"></pre><script>
@@ -58,13 +58,39 @@
     }
     return true;
   }
+  var detFrame = null;
+  var thumb = null;
+  var DARK_MEAN = 85;
+  function meanLight(data) {
+    let sum = 0, n = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      sum += data[i] + 2 * data[i + 1] + data[i + 2];
+      n += 4;
+    }
+    return n ? sum / n : 255;
+  }
+  function looksDark(source) {
+    thumb ||= canvas(32, 40);
+    const t = thumb.getContext("2d", { willReadFrequently: true });
+    if (!t?.getImageData) return true;
+    try {
+      t.drawImage(source, 0, 0, 32, 40);
+      return meanLight(t.getImageData(0, 0, 32, 40).data) < DARK_MEAN + 6;
+    } catch {
+      return true;
+    }
+  }
   function forDetector(source, full, side = 0) {
     const fit = side ? Math.min(1, side / Math.max(source.width, source.height)) : 0;
-    const frame = side ? canvas(Math.round(source.width * fit), Math.round(source.height * fit)) : canvas(full ? 2 * W : source.width, full ? 2 * H : source.height);
+    const w = side ? Math.round(source.width * fit) : full ? 2 * W : source.width;
+    const h = side ? Math.round(source.height * fit) : full ? 2 * H : source.height;
+    const own = full || side;
+    if (!own && !looksDark(source)) return source;
+    if (!detFrame || detFrame.width !== w || detFrame.height !== h) detFrame = canvas(w, h);
+    const frame = detFrame;
     const ctx = frame.getContext("2d", { willReadFrequently: true });
     ctx.drawImage(source, 0, 0, frame.width, frame.height);
-    const own = full || side;
-    if (!ctx.getImageData) return own ? frame : source;
+    if (!ctx.getImageData || !looksDark(source)) return own ? frame : source;
     let pixels;
     try {
       pixels = ctx.getImageData(0, 0, frame.width, frame.height);
